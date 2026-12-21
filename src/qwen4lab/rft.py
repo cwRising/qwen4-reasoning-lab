@@ -1,0 +1,56 @@
+"""Rejection-sampling fine-tuning (RFT) data: keep only samples the rule-based verifier accepts.
+
+Why not SFT on the datasets' own solutions?  ARC and LogiQA ship *no* rationale (only a label),
+and GSM8K/MATH solutions are far terser than this model's native reasoning. SFT on them would
+teach a thinking model to skip or shorten its reasoning. Self-generated, verified traces stay
+on-policy and cannot change the reasoning style - they only reinforce what is already correct.
+"""
+from __future__ import annotations
+
+import random
+from collections import defaultdict
+
+from .answers import DEFAULT_FMT, ReasoningFormat
+from .prompts import build_messages
+
+
+def render_completion(reasoning: str, content: str, fmt: ReasoningFormat = DEFAULT_FMT) -> str:
+    """Assistant text with the reasoning block, laid out like Qwen3-style templates.
+
+    The exact whitespace must be confirmed with scripts/check_template.py (UNVERIFIED for Qwen4).
+    """
+    return f"{fmt.open_tag}\n{reasoning.strip()}\n{fmt.close_tag}\n\n{content.strip()}"
+
+
+def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: float = 1.0,
+               seed: int = 0) -> list[dict]:
+    """samples: dicts with id, correct, format_ok, thinking_truncated, finish_reason, reasoning, content.
+
+    * only correct + well-formatted + non-truncated samples are eligible;
+    * problems solved in more than `max_pass_rate` of attempts are skipped (little to learn from);
+    * up to `max_per_problem` eligible samples are drawn at random (not 'shortest', which would bias
+      the tuned model toward shorter thinking).
+    """
+    rng = random.Random(seed)
+    by_id: dict[str, list[dict]] = defaultdict(list)
+    for s in samples:
+        by_id[s["id"]].append(s)
+    out = []
+    for pid in sorted(by_id):
+        group = by_id[pid]
+        pass_rate = sum(bool(s["correct"]) for s in group) / len(group)
+        if pass_rate > max_pass_rate:
+            continue
+        ok = [s for s in group if s["correct"] and s["format_ok"] and not s["thinking_truncated"]
+              and s.get("finish_reason") == "stop" and s.get("reasoning")]
+        rng.shuffle(ok)
+        out += ok[:max_per_problem]
+    return out
+
+
+def to_sft_row(ex: dict, sample: dict, fmt: ReasoningFormat = DEFAULT_FMT) -> dict:
+    """TRL prompt-completion (conversational) row; loss is computed on the completion only."""
+    return {"id": ex["id"], "source": ex["source"],
+            "prompt": build_messages(ex),
+            "completion": [{"role": "assistant",
+                            "content": render_completion(sample["reasoning"], sample["content"], fmt)}]}

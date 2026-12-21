@@ -1,0 +1,18 @@
+# Dataset sources. IDs marked (verified) were confirmed to exist while writing this repo;
+# (unverified) must be checked on first run -- scripts/prepare_data.py fails loudly if a load fails.
+seed: 3407
+
+sources:
+  gsm8k_train:   {path: openai/gsm8k, name: main, split: train}                          # (verified) 7,473 rows
+  gsm8k_test:    {path: openai/gsm8k, name: main, split: test}                           # (verified) 1,319 rows
+  math_train:    {path: DigitalLearningGmbH/MATH-lighteval, split: train}                # (verified) 7,500 rows
+  math500_test:  {path: HuggingFaceH4/MATH-500, split: test}                             # (verified) 500 rows
+  arc_train:     {path: allenai/ai2_arc, name: ARC-Challenge, split: train}              # (unverified here)
+  arc_test:      {path: allenai/ai2_arc, name: ARC-Challenge, split: test}               # (unverified here)
+  logiqa_train:  {path: lucasmccabe/logiqa, split: train}                                # (unverified) check license
+  logiqa_test:   {path: lucasmccabe/logiqa, split: test}                                 # (unverified) check license
+
+# Draw from official TRAIN splits only. Total = 9,000 train + 1,000 val = 10,000 (as planned).
+train_quota: {gsm8k: 2700, math: 4000, arc: 1100, logiqa: 1200}
+val_size: 1000
+decontam_ngram: 13

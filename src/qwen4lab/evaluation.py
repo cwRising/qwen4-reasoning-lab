@@ -1,0 +1,115 @@
+"""Evaluation core: sampling loop (backend-agnostic), scoring, bootstrap CIs, paired tests."""
+from __future__ import annotations
+
+import asyncio
+import math
+from collections import defaultdict
+from typing import Awaitable, Callable, Optional
+
+import numpy as np
+
+from .answers import DEFAULT_FMT, ReasoningFormat, final_answer_text
+from .verifiers import format_ok, verify
+
+# chat_fn(messages) -> {"content": str, "finish_reason": str, "completion_tokens": int}
+ChatFn = Callable[[list], Awaitable[dict]]
+
+
+def score_sample(ex: dict, content: str, fmt: ReasoningFormat = DEFAULT_FMT) -> dict:
+    final = final_answer_text(content, fmt)
+    return {
+        "correct": bool(final) and verify(final, ex["answer"], ex["kind"]),
+        "format_ok": bool(final) and format_ok(final, ex["kind"]),
+        "thinking_truncated": not final and bool(content.strip()),
+    }
+
+
+async def run_eval(chat_fn: ChatFn, examples: list[dict], n_samples: int = 1, concurrency: int = 32,
+                   fmt: ReasoningFormat = DEFAULT_FMT) -> list[dict]:
+    from .prompts import build_messages
+
+    sem = asyncio.Semaphore(concurrency)
+
+    async def one(ex: dict, s: int) -> dict:
+        async with sem:
+            try:
+                resp = await chat_fn(build_messages(ex))
+            except Exception as e:  # keep going; a failed request counts as wrong, loudly
+                resp = {"content": "", "finish_reason": f"error:{type(e).__name__}", "completion_tokens": 0}
+        rec = {"id": ex["id"], "source": ex["source"], "category": ex["category"],
+               "difficulty": ex["difficulty"], "kind": ex["kind"], "answer": ex["answer"],
+               "sample": s, "output": resp["content"], "finish_reason": resp.get("finish_reason"),
+               "completion_tokens": resp.get("completion_tokens", 0)}
+        rec.update(score_sample(ex, resp["content"], fmt))
+        return rec
+
+    return await asyncio.gather(*(one(ex, s) for ex in examples for s in range(n_samples)))
+
+
+def per_problem_accuracy(records: list[dict]) -> dict[str, float]:
+    acc: dict[str, list[float]] = defaultdict(list)
+    for r in records:
+        acc[r["id"]].append(1.0 if r["correct"] else 0.0)
+    return {k: float(np.mean(v)) for k, v in acc.items()}
+
+
+def bootstrap_ci(values, n_boot: int = 2000, seed: int = 0, alpha: float = 0.05) -> tuple[float, float]:
+    v = np.asarray(list(values), dtype=float)
+    if v.size == 0:
+        return (float("nan"), float("nan"))
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, v.size, size=(n_boot, v.size))
+    means = v[idx].mean(axis=1)
+    return float(np.quantile(means, alpha / 2)), float(np.quantile(means, 1 - alpha / 2))
+
+
+def summarize(records: list[dict]) -> dict:
+    if not records:
+        return {"n_problems": 0}
+    per_prob = per_problem_accuracy(records)
+    lo, hi = bootstrap_ci(per_prob.values())
+    by_cat: dict[str, list[float]] = defaultdict(list)
+    cat_of = {r["id"]: r["category"] for r in records}
+    for pid, a in per_prob.items():
+        by_cat[cat_of[pid]].append(a)
+    n = len(records)
+    return {
+        "n_problems": len(per_prob), "n_samples": n,
+        "accuracy": float(np.mean(list(per_prob.values()))), "ci95": [lo, hi],
+        "format_rate": sum(r["format_ok"] for r in records) / n,
+        "truncated_thinking_rate": sum(r["thinking_truncated"] for r in records) / n,
+        "length_cutoff_rate": sum(r.get("finish_reason") == "length" for r in records) / n,
+        "request_error_rate": sum(str(r.get("finish_reason", "")).startswith("error") for r in records) / n,
+        "mean_completion_tokens": float(np.mean([r.get("completion_tokens", 0) for r in records])),
+        "by_category": {c: {"n": len(v), "accuracy": float(np.mean(v))} for c, v in sorted(by_cat.items())},
+    }
+
+
+def mcnemar_exact(b: int, c: int) -> float:
+    """Two-sided exact McNemar p-value. b = base-only correct, c = tuned-only correct."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    k = min(b, c)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
+    return min(1.0, 2 * tail)
+
+
+def paired_compare(base: list[dict], tuned: list[dict], n_boot: int = 5000, seed: int = 0) -> dict:
+    """Paired comparison on the problems both runs answered (per-problem mean correctness)."""
+    a, b = per_problem_accuracy(base), per_problem_accuracy(tuned)
+    ids = sorted(set(a) & set(b))
+    if not ids:
+        raise ValueError("no overlapping problem ids between the two runs")
+    da = np.array([b[i] - a[i] for i in ids])
+    lo, hi = bootstrap_ci(da, n_boot=n_boot, seed=seed)
+    only_base = sum(1 for i in ids if a[i] > b[i])
+    only_tuned = sum(1 for i in ids if b[i] > a[i])
+    return {
+        "n_problems": len(ids),
+        "base_accuracy": float(np.mean([a[i] for i in ids])),
+        "tuned_accuracy": float(np.mean([b[i] for i in ids])),
+        "diff": float(da.mean()), "diff_ci95": [lo, hi],
+        "base_only_correct": only_base, "tuned_only_correct": only_tuned,
+        "mcnemar_p": mcnemar_exact(only_base, only_tuned),
+    }

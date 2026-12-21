@@ -1,0 +1,79 @@
+import asyncio
+
+import pytest
+
+from qwen4lab.evaluation import (bootstrap_ci, mcnemar_exact, paired_compare, per_problem_accuracy,
+                                 run_eval, score_sample, summarize)
+
+
+def ex(i, ans="6", kind="math", cat="algebra"):
+    return {"id": f"p{i}", "source": "s", "category": cat, "difficulty": "easy", "kind": kind,
+            "answer": ans, "problem": f"q{i}", "choices": ["a", "b", "c", "d"] if kind == "choice" else None}
+
+
+def test_score_sample_flags():
+    e = ex(0)
+    assert score_sample(e, "<think>x</think>\\boxed{6}") == {"correct": True, "format_ok": True, "thinking_truncated": False}
+    assert score_sample(e, "<think>x</think>\\boxed{5}")["correct"] is False
+    s = score_sample(e, "<think>never ends \\boxed{6}")
+    assert s["correct"] is False and s["thinking_truncated"] is True
+    assert score_sample(e, "<think>x</think>six")["format_ok"] is False
+
+
+def test_run_eval_with_fake_backend_and_failures():
+    examples = [ex(0, "1"), ex(1, "2"), ex(2, "3")]
+
+    async def chat(messages):
+        q = messages[0]["content"]
+        if "q2" in q:
+            raise RuntimeError("boom")
+        return {"content": f"<think>t</think>\\boxed{{{'1' if 'q0' in q else '99'}}}",
+                "finish_reason": "stop", "completion_tokens": 10}
+
+    recs = asyncio.run(run_eval(chat, examples, n_samples=2, concurrency=4))
+    assert len(recs) == 6
+    s = summarize(recs)
+    assert s["n_problems"] == 3 and abs(s["accuracy"] - 1 / 3) < 1e-9
+    assert abs(s["request_error_rate"] - 2 / 6) < 1e-9       # failures are surfaced, not hidden
+    assert 0.0 <= s["ci95"][0] <= s["accuracy"] <= s["ci95"][1] <= 1.0
+
+
+def test_per_problem_accuracy_averages_samples():
+    recs = [{"id": "a", "correct": True}, {"id": "a", "correct": False}, {"id": "b", "correct": True}]
+    assert per_problem_accuracy(recs) == {"a": 0.5, "b": 1.0}
+
+
+def test_bootstrap_ci_properties():
+    lo, hi = bootstrap_ci([1.0] * 50)
+    assert lo == hi == 1.0
+    lo, hi = bootstrap_ci([1.0] * 50 + [0.0] * 50)
+    assert 0.38 < lo < 0.5 < hi < 0.62
+    assert bootstrap_ci([])[0] != bootstrap_ci([])[0]        # NaN for empty input
+
+
+def test_mcnemar_exact_known_values():
+    assert mcnemar_exact(0, 0) == 1.0
+    assert mcnemar_exact(5, 5) == 1.0
+    assert mcnemar_exact(0, 10) == pytest.approx(2 / 1024)
+    assert mcnemar_exact(3, 12) == pytest.approx(0.03516, abs=1e-4)
+
+
+def _recs(ids_correct):
+    return [{"id": i, "category": "c", "correct": c} for i, c in ids_correct.items()]
+
+
+def test_paired_compare_detects_real_gain_and_noise():
+    base = _recs({f"p{i}": i % 10 != 0 for i in range(400)})
+    tuned = _recs({f"p{i}": True for i in range(400)})
+    r = paired_compare(base, tuned)
+    assert r["diff"] == pytest.approx(0.1) and r["tuned_only_correct"] == 40 and r["base_only_correct"] == 0
+    assert r["mcnemar_p"] < 1e-6 and r["diff_ci95"][0] > 0
+
+    noisy_t = _recs({f"p{i}": (i % 10 != 0) ^ (i in (3, 7)) for i in range(400)})   # +/-1 problem flips
+    n = paired_compare(base, noisy_t)
+    assert n["mcnemar_p"] > 0.05 and n["diff_ci95"][0] <= 0 <= n["diff_ci95"][1]
+
+
+def test_paired_compare_requires_overlap():
+    with pytest.raises(ValueError):
+        paired_compare(_recs({"a": True}), _recs({"b": True}))

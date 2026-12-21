@@ -1,0 +1,32 @@
+# LoRA SFT on rejection-sampled, verifier-checked traces (see docs/research_plan.md, Stage B).
+model_id: Qwen/Qwen4-35B-A3B
+processor_id: huggingface/Qwen4-35B-A3B-processor   # processor repo named in the official HF blog
+train_file: data/processed/sft_rft.jsonl            # produced by scripts/sample_rft.py
+val_file: data/processed/sft_rft_val.jsonl
+output_dir: outputs/sft
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: all-linear           # wraps nn.Linear only; confirm what that covers with scripts/inspect_model.py
+  exclude_modules: ".*(visual|vision|merger).*"   # (unverified names) keep the vision tower frozen
+
+train:
+  max_length: 8192
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  learning_rate: 5.0e-5                # conservative: data is on-policy, goal is to *not* damage the base
+  num_train_epochs: 1
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.03
+  logging_steps: 5
+  eval_strategy: steps
+  eval_steps: 50
+  save_strategy: steps
+  save_steps: 50
+  save_total_limit: 4
+  gradient_checkpointing: true
+  bf16: true
+  seed: 3407
+  report_to: none

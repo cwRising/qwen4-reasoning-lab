@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qwen4lab"
+version = "0.1.0"
+description = "Verifiable-reward reasoning fine-tuning toolkit for Qwen4-35B-A3B (LoRA SFT + async GRPO)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = ["numpy", "pyyaml", "math-verify"]
+
+[project.optional-dependencies]
+test = ["pytest", "openai"]
+# Heavy GPU-side dependencies are installed by scripts/lium_setup.sh, not here.
+train = ["trl[vllm,kernels,math_verify]>=1.14", "peft", "accelerate", "datasets", "openai"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
