@@ -20,6 +20,19 @@ def test_score_sample_flags():
     assert score_sample(e, "<think>x</think>six")["format_ok"] is False
 
 
+def test_score_sample_empty_final_is_not_truncated_thinking():
+    e = ex(0)
+    # Reasoning closed but no final answer: format failure, not truncation.
+    s = score_sample(e, "<think>x</think>")
+    assert s == {"correct": False, "format_ok": False, "thinking_truncated": False}
+    s = score_sample(e, "<think>x</think>   ")
+    assert s["thinking_truncated"] is False
+    # Empty completion likewise.
+    assert score_sample(e, "")["thinking_truncated"] is False
+    # Unclosed reasoning block is the only truncation case.
+    assert score_sample(e, "<think>still going")["thinking_truncated"] is True
+
+
 def test_run_eval_with_fake_backend_and_failures():
     examples = [ex(0, "1"), ex(1, "2"), ex(2, "3")]
 

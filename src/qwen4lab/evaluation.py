@@ -8,7 +8,7 @@ from typing import Awaitable, Callable, Optional
 
 import numpy as np
 
-from .answers import DEFAULT_FMT, ReasoningFormat, final_answer_text
+from .answers import DEFAULT_FMT, ReasoningFormat, split_reasoning
 from .verifiers import format_ok, verify
 
 # chat_fn(messages) -> {"content": str, "finish_reason": str, "completion_tokens": int}
@@ -16,11 +16,16 @@ ChatFn = Callable[[list], Awaitable[dict]]
 
 
 def score_sample(ex: dict, content: str, fmt: ReasoningFormat = DEFAULT_FMT) -> dict:
-    final = final_answer_text(content, fmt)
+    _, final, complete = split_reasoning(content, fmt)
+    if not complete:
+        final = ""  # truncated thinking is never graded
     return {
         "correct": bool(final) and verify(final, ex["answer"], ex["kind"]),
         "format_ok": bool(final) and format_ok(final, ex["kind"]),
-        "thinking_truncated": not final and bool(content.strip()),
+        # Only an unclosed reasoning block is truncation. A completed block
+        # with an empty final answer (or an empty completion) is a format
+        # failure, not truncated thinking, and must not inflate the rate.
+        "thinking_truncated": not complete,
     }
 
 
