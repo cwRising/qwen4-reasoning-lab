@@ -22,6 +22,7 @@ from collections import defaultdict
 from typing import Callable, Iterable, Optional
 
 from .answers import extract_gsm8k_gold, last_boxed
+from .fastngram import overlap_flags
 from .prompts import LETTERS, build_messages
 
 
@@ -114,24 +115,20 @@ def dedupe(rows: Iterable[dict]) -> tuple[list[dict], int]:
     return out, dropped
 
 
-def _ngrams(words: list[str], n: int) -> set[tuple[str, ...]]:
-    return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
-
-
-def decontaminate(train: list[dict], test_sets: dict[str, list[dict]], n: int = 13) -> tuple[list[dict], int]:
+def decontaminate(train: list[dict], test_sets: dict[str, list[dict]], n: int = 13,
+                  prefer_native: bool = True) -> tuple[list[dict], int]:
     """Drop train rows sharing an exact problem hash or any word n-gram with a test problem.
 
-    Problems shorter than n words can only match exactly (they have no n-grams).
+    Problems shorter than n words can only match exactly (they have no n-grams). The n-gram part runs
+    in C++ when scripts/build_native.sh has been run (see fastngram.py), otherwise in pure Python.
     """
-    test_hashes, test_grams = set(), set()
-    for rows in test_sets.values():
-        for r in rows:
-            test_hashes.add(text_hash(r["problem"]))
-            test_grams |= _ngrams(norm_text(r["problem"]).split(), n)
+    test_rows = [r for rows in test_sets.values() for r in rows]
+    test_hashes = {text_hash(r["problem"]) for r in test_rows}
+    flags = overlap_flags([norm_text(r["problem"]) for r in test_rows],
+                          [norm_text(r["problem"]) for r in train], n, prefer_native=prefer_native)
     kept, dropped = [], 0
-    for r in train:
-        words = norm_text(r["problem"]).split()
-        if text_hash(r["problem"]) in test_hashes or (_ngrams(words, n) & test_grams):
+    for r, hit in zip(train, flags):
+        if hit or text_hash(r["problem"]) in test_hashes:
             dropped += 1
         else:
             kept.append(r)

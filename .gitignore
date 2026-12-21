@@ -16,3 +16,5 @@ data/processed/*.jsonl
 outputs/
 runs/
 wandb/
+# compiled native accelerator (built by scripts/build_native.sh)
+src/qwen4lab/_native/*.so

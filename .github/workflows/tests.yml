@@ -8,6 +8,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11", cache: pip }
       - run: pip install -e ".[test]"
+      - name: build C++ accelerator and run C++ tests (ASan + UBSan)
+        run: |
+          bash scripts/build_native.sh
+          make -C csrc test
       - run: python -m pytest -q
+      - name: fallback path without the native library
+        run: QWEN4LAB_NATIVE_LIB=/nonexistent.so python -m pytest -q tests/test_fastngram.py tests/test_data.py
       - name: reward / data dry-run scripts compile
         run: python -m compileall -q scripts src

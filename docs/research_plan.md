@@ -7,7 +7,8 @@ Can verifier-checked training signal (RFT-style SFT, then GRPO with rule-based r
 ## Hypotheses (falsifiable)
 * **H1** LoRA SFT on verified self-samples improves at least one benchmark (paired 95% CI excludes 0) with no
   benchmark regressing by more than 1 point and no large increase in mean completion tokens.
-* **H2** Async GRPO on top of H1 improves further.
+* **H2** Async GRPO, trained from the base model as an *independent arm* (the current `train_grpo.py` does not load the SFT
+  adapter), improves over base under the same criteria. Stacking SFT -> GRPO is future work (see README roadmap).
 * **H0 (null)** neither effect is distinguishable from noise. This is a plausible outcome: the model is already
   RL-post-trained, and in the official Hugging Face Qwen4 + TRL example an *earlier* adapter checkpoint
   beat a *later* one even as training reward kept rising. We therefore select checkpoints on a held-out
