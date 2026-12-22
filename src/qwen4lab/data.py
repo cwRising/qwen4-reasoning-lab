@@ -147,8 +147,16 @@ def decontaminate(train: list[dict], test_sets: dict[str, list[dict]], n: int = 
     return kept, dropped
 
 
+def _check_count(name: str, value: int) -> None:
+    # bool is an int subclass (True would silently mean 1), and a negative
+    # count slices from the end instead of failing, corrupting the split.
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative int, got {value!r}")
+
+
 def stratified_sample(rows: list[dict], k: int, key: Callable[[dict], str], seed: int) -> list[dict]:
     """Deterministic sample of k rows, proportional per stratum (largest-remainder rounding)."""
+    _check_count("k", k)
     rng = random.Random(seed)
     if k >= len(rows):
         out = list(rows)
@@ -176,14 +184,44 @@ def stratified_sample(rows: list[dict], k: int, key: Callable[[dict], str], seed
 
 def build_train_val(pools: dict[str, list[dict]], quotas: dict[str, int], val_size: int,
                     seed: int) -> tuple[list[dict], list[dict], dict]:
-    """Per-source stratified draw (by category+difficulty), then a per-source val carve-out."""
+    """Per-source stratified draw (by category+difficulty), then a per-source val carve-out.
+
+    The val carve-out is proportional per source (largest-remainder rounding,
+    so the val total equals val_size exactly when feasible) and always keeps
+    at least one train row per drawn source.
+    """
+    _check_count("val_size", val_size)
+    missing = sorted(set(quotas) - set(pools))
+    if missing:
+        raise ValueError(f"quotas for sources with no pool: {missing}")
+    for source, quota in quotas.items():
+        _check_count(f"quota[{source!r}]", quota)
+    takes = {source: stratified_sample(pools[source], quotas[source],
+                                       key=lambda r: f"{r['category']}|{r['difficulty']}",
+                                       seed=seed + si)
+             for si, source in enumerate(sorted(quotas))}
+    total_drawn = sum(len(t) for t in takes.values())
+    caps = {s: max(len(t) - 1, 0) for s, t in takes.items()}
+    target = min(val_size, sum(caps.values()))
+    ideal = {s: (val_size * len(t) / total_drawn if total_drawn else 0.0)
+             for s, t in takes.items()}
+    n_vals = {s: min(int(ideal[s]), caps[s]) for s in takes}
+    remaining = target - sum(n_vals.values())
+    order = sorted(takes, key=lambda s: (-(ideal[s] - int(ideal[s])), s))
+    while remaining > 0:
+        progressed = False
+        for s in order:
+            if remaining == 0:
+                break
+            if n_vals[s] < caps[s]:
+                n_vals[s] += 1
+                remaining -= 1
+                progressed = True
+        if not progressed:  # unreachable while target <= sum(caps); guard anyway
+            break
     train, val, report = [], [], {}
-    total_quota = sum(min(quotas[s], len(pools[s])) for s in quotas)
-    for si, source in enumerate(sorted(quotas)):
-        take = stratified_sample(pools[source], quotas[source],
-                                 key=lambda r: f"{r['category']}|{r['difficulty']}", seed=seed + si)
-        n_val = round(val_size * len(take) / total_quota) if total_quota else 0
-        n_val = min(n_val, max(len(take) - 1, 0))
+    for source in sorted(quotas):
+        take, n_val = takes[source], n_vals[source]
         val += take[:n_val]
         train += take[n_val:]
         report[source] = {"available": len(pools[source]), "requested": quotas[source],

@@ -1,5 +1,7 @@
 from collections import Counter
 
+import pytest
+
 from qwen4lab.data import (build_train_val, decontaminate, dedupe, norm_arc, norm_gsm8k, norm_logiqa,
                            norm_math, norm_math500, stratified_sample, to_training_row)
 from qwen4lab.prompts import build_messages, format_question
@@ -115,6 +117,38 @@ def test_build_train_val_no_overlap_and_quota_cap():
     assert not ids_t & ids_v
     assert report["arc"]["drawn"] == 40 and report["gsm8k"]["drawn"] == 200   # arc capped by availability
     assert len(train) + len(val) == 240 and abs(len(val) - 34) <= 1
+
+
+def test_stratified_sample_rejects_bad_k():
+    rows = [_row(i, f"p{i}") for i in range(10)]
+    # a negative k used to slice from the end and return almost every row
+    with pytest.raises(ValueError):
+        stratified_sample(rows, -1, key=lambda r: r["category"], seed=0)
+    with pytest.raises(ValueError):
+        stratified_sample(rows, True, key=lambda r: r["category"], seed=0)
+    assert stratified_sample(rows, 0, key=lambda r: r["category"], seed=0) == []
+
+
+def test_build_train_val_rejects_bad_quotas_and_val_size():
+    pools = {"gsm8k": [_row(i, f"g{i}") for i in range(20)]}
+    # negative counts used to invert the train/val carve-out silently
+    with pytest.raises(ValueError):
+        build_train_val(pools, {"gsm8k": -5}, val_size=2, seed=0)
+    with pytest.raises(ValueError):
+        build_train_val(pools, {"gsm8k": 10}, val_size=-2, seed=0)
+    with pytest.raises(ValueError, match="no pool"):
+        build_train_val(pools, {"arc": 10}, val_size=2, seed=0)
+
+
+def test_build_train_val_val_total_is_exact():
+    # per-source round() used to drift: 3 sources x 10 drawn, val_size=10 gave 9
+    pools = {s: [_row(i, f"{s}{i}", s) for i in range(10)] for s in "abc"}
+    train, val, report = build_train_val(pools, {s: 10 for s in "abc"}, val_size=10, seed=0)
+    assert len(val) == 10 and len(train) == 20
+    assert sorted(r["val"] for r in report.values()) == [3, 3, 4]
+    # an oversized val_size still keeps one train row per drawn source
+    train, val, _ = build_train_val(pools, {s: 10 for s in "abc"}, val_size=100, seed=0)
+    assert len(val) == 27 and len(train) == 3
 
 
 def test_to_training_row_has_prompt_and_reward_columns():
