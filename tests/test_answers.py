@@ -7,6 +7,22 @@ def test_last_boxed_nested_braces():
     assert last_boxed(r"\boxed{1} then \boxed{\{1,2\}}") == r"\{1,2\}"
 
 
+def test_last_boxed_escaped_braces_are_literal():
+    # \{ and \} are literal braces (set notation), not grouping: an answer
+    # that is a single escaped brace must not truncate or vanish, and an
+    # unbalanced escaped brace must not swallow the closing brace.
+    assert last_boxed(r"\boxed{\}}") == r"\}"
+    assert last_boxed(r"\boxed{\{}") == r"\{"
+    assert last_boxed(r"\boxed{\{1}") == r"\{1"
+    assert last_boxed(r"\boxed{1\}}") == r"1\}"
+    assert last_boxed(r"\boxed{x \in \{1,2\}}") == r"x \in \{1,2\}"
+    # an escaped backslash leaves a following brace as grouping, as in LaTeX
+    assert last_boxed(r"\boxed{\\{1}}") == r"\\{1}"
+    assert last_boxed(r"\boxed{1\\}") == r"1\\"
+    # a trailing escaped closing brace means the box never closes
+    assert last_boxed(r"\boxed{1\}") is None
+
+
 def test_last_boxed_none_and_unclosed():
     assert last_boxed("no answer here") is None
     assert last_boxed(r"\boxed{12") is None  # unbalanced -> not an answer

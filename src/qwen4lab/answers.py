@@ -50,12 +50,20 @@ _BOXED_RE = re.compile(r"\\(?:boxed|fbox)\s*\{")
 
 
 def iter_boxed(text: str) -> Iterator[str]:
-    """Yield the contents of every \\boxed{...}, with proper brace matching."""
+    """Yield the contents of every \\boxed{...}, with proper brace matching.
+
+    Escaped braces (\\{ and \\}, e.g. set notation) are literal characters,
+    not grouping, so they do not change the depth; an escaped backslash
+    (\\\\) leaves a following brace as grouping, as in LaTeX.
+    """
     for m in _BOXED_RE.finditer(text):
         start = m.end()
         depth, i = 1, start
         while i < len(text) and depth:
             c = text[i]
+            if c == "\\":
+                i += 2  # skip the escaped character, whatever it is
+                continue
             if c == "{":
                 depth += 1
             elif c == "}":
