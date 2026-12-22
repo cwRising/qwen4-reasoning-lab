@@ -7,8 +7,10 @@ on-policy and cannot change the reasoning style - they only reinforce what is al
 """
 from __future__ import annotations
 
+import math
 import random
 from collections import defaultdict
+from numbers import Real
 
 from .answers import DEFAULT_FMT, ReasoningFormat
 from .prompts import build_messages
@@ -31,6 +33,15 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
     * up to `max_per_problem` eligible samples are drawn at random (not 'shortest', which would bias
       the tuned model toward shorter thinking).
     """
+    # A negative cap slices from the end (ok[:-1] keeps almost everything)
+    # instead of failing, and bool is an int subclass (True would mean 1).
+    if isinstance(max_per_problem, bool) or not isinstance(max_per_problem, int) or max_per_problem < 0:
+        raise ValueError(f"max_per_problem must be a non-negative int, got {max_per_problem!r}")
+    # NaN compares False against every pass rate, silently disabling the
+    # trivial-problem skip; a rate outside [0, 1] is a caller bug, not a policy.
+    if isinstance(max_pass_rate, bool) or not isinstance(max_pass_rate, Real) \
+            or not math.isfinite(max_pass_rate) or not 0.0 <= max_pass_rate <= 1.0:
+        raise ValueError(f"max_pass_rate must be a real number in [0, 1], got {max_pass_rate!r}")
     rng = random.Random(seed)
     by_id: dict[str, list[dict]] = defaultdict(list)
     for s in samples:

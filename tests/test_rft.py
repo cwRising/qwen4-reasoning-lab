@@ -1,3 +1,5 @@
+import pytest
+
 from qwen4lab.answers import final_answer_text
 from qwen4lab.data import make_example
 from qwen4lab.rft import render_completion, select_rft, to_sft_row
@@ -33,3 +35,18 @@ def test_to_sft_row_is_prompt_completion():
     ex = make_example(id="x", source="gsm8k", category="c", difficulty="d", kind="math", problem="1+1?", answer="2")
     row = to_sft_row(ex, {"reasoning": "think", "content": "\\boxed{2}"})
     assert row["prompt"][0]["role"] == "user" and row["completion"][0]["role"] == "assistant"
+
+
+def test_select_rft_rejects_invalid_cap_and_pass_rate():
+    samples = [s("a") for _ in range(4)]
+    # A negative cap used to slice from the end and keep 3 of 4; bool meant 1.
+    for bad_cap in (-1, True, 1.5, "2"):
+        with pytest.raises(ValueError, match="max_per_problem"):
+            select_rft(samples, max_per_problem=bad_cap)
+    # NaN silently disabled the trivial-problem skip; out-of-range rates are bugs.
+    for bad_rate in (float("nan"), float("inf"), -0.5, 1.5, True, "0.9"):
+        with pytest.raises(ValueError, match="max_pass_rate"):
+            select_rft(samples, max_pass_rate=bad_rate)
+    # The boundaries stay legal: cap 0 keeps nothing, rate 1.0 keeps everything.
+    assert select_rft(samples, max_per_problem=0) == []
+    assert len(select_rft(samples, max_per_problem=4, max_pass_rate=1.0)) == 4
