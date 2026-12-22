@@ -82,6 +82,41 @@ def test_rewards_choice_and_default_kind():
     assert format_reward(completions=["\\boxed{42}"], kind=["choice"]) == [0.0]
 
 
+def test_rewards_reject_mismatched_lengths():
+    # zip() would silently truncate, returning fewer rewards than completions
+    # and misaligning the rest; TRL expects exactly one float per completion.
+    comps = [r"\boxed{1}", r"\boxed{2}"]
+    with pytest.raises(ValueError, match="answer has 1 entries for 2 completions"):
+        correctness_reward(completions=comps, answer=["1"])
+    with pytest.raises(ValueError, match="answer has 3 entries for 2 completions"):
+        correctness_reward(completions=comps, answer=["1", "2", "3"])
+    with pytest.raises(ValueError, match="kind has 1 entries for 2 completions"):
+        correctness_reward(completions=comps, answer=["1", "2"], kind=["math"])
+    with pytest.raises(ValueError, match="kind has 1 entries for 2 completions"):
+        format_reward(completions=comps, kind=["math"])
+
+
+def test_rewards_reject_missing_or_scalar_inputs():
+    with pytest.raises(ValueError, match="completions is required"):
+        correctness_reward(answer=["1"])
+    with pytest.raises(ValueError, match="completions is required"):
+        format_reward()
+    with pytest.raises(ValueError, match="answer is required"):
+        correctness_reward(completions=[r"\boxed{1}"])
+    # A bare string would otherwise be iterated character by character.
+    with pytest.raises(TypeError, match="completions must be a sequence"):
+        format_reward(completions=r"\boxed{1}")
+    with pytest.raises(TypeError, match="answer must be a sequence"):
+        correctness_reward(completions=[r"\boxed{1}", r"\boxed{2}"], answer="12")
+    with pytest.raises(TypeError, match="kind must be a sequence"):
+        format_reward(completions=[r"\boxed{1}"], kind="math")
+
+
+def test_rewards_empty_batch():
+    assert correctness_reward(completions=[], answer=[]) == []
+    assert format_reward(completions=[]) == []
+
+
 def test_rewards_accept_trl_extra_kwargs():
     # TRL forwards every dataset column and trainer_state etc.
     r = correctness_reward(prompts=["p"], completions=["\\boxed{1}"], answer=["1"], kind=["math"],
