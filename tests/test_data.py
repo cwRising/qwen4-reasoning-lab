@@ -33,11 +33,37 @@ def test_norm_arc_numeric_labels_map_to_letters():
     assert norm_arc(bad, 0, "train") is None
 
 
+def test_norm_arc_rejects_malformed_choices():
+    row = {"id": "q1", "question": "Which?", "answerKey": "A",
+           "choices": {"label": ["A", "B"], "text": ["a", "b"]}}
+    # duplicate labels make the gold ambiguous
+    assert norm_arc({**row, "choices": {"label": ["A", "A"], "text": ["a", "b"]}}, 0, "train") is None
+    # label/text length mismatch must not map the key past the last choice
+    assert norm_arc({**row, "answerKey": "C",
+                     "choices": {"label": ["A", "B", "C"], "text": ["a", "b"]}}, 0, "train") is None
+    # empty option text
+    assert norm_arc({**row, "choices": {"label": ["A", "B"], "text": ["", "b"]}}, 0, "train") is None
+    assert norm_arc({**row, "choices": {"label": ["A", "B"], "text": ["a", "  "]}}, 0, "train") is None
+
+
 def test_norm_logiqa():
     row = {"context": "All A are B.", "query": "Which follows?", "options": ["w", "x", "y", "z"], "correct_option": 2}
     ex = norm_logiqa(row, 0, "test")
     assert ex["answer"] == "C" and ex["problem"].startswith("All A are B.")
     assert norm_logiqa(dict(row, correct_option=9), 0, "test") is None
+
+
+def test_norm_logiqa_rejects_malformed_rows():
+    row = {"context": "c", "query": "q", "options": ["w", "x"], "correct_option": 0}
+    # bool is an int subclass: True must not silently become option B
+    assert norm_logiqa(dict(row, correct_option=True), 0, "test") is None
+    # fewer than 2 options drops the row instead of raising in make_example
+    assert norm_logiqa(dict(row, options=["w"]), 0, "test") is None
+    assert norm_logiqa(dict(row, options=[]), 0, "test") is None
+    # a bare string would be split into per-character options
+    assert norm_logiqa(dict(row, options="wx"), 0, "test") is None
+    # empty option text
+    assert norm_logiqa(dict(row, options=["", "x"]), 0, "test") is None
 
 
 def test_prompt_formats():

@@ -74,9 +74,15 @@ def norm_math500(row: dict, idx: int) -> Optional[dict]:
 
 
 def norm_arc(row: dict, idx: int, split: str) -> Optional[dict]:
-    labels, texts = list(row["choices"]["label"]), list(row["choices"]["text"])
+    labels = [str(label).strip() for label in row["choices"]["label"]]
+    texts = list(row["choices"]["text"])
     key = str(row["answerKey"]).strip()
-    if key not in labels or not (2 <= len(texts) <= len(LETTERS)):
+    # A label/text length mismatch can map the key past the last choice, and
+    # duplicate labels make the gold ambiguous; drop such rows (returning
+    # None) instead of emitting a corrupt example or crashing the batch.
+    if (len(labels) != len(texts) or not (2 <= len(texts) <= len(LETTERS))
+            or len(set(labels)) != len(labels) or key not in labels
+            or any(not isinstance(t, str) or not t.strip() for t in texts)):
         return None
     return make_example(id=f"arc-{split}-{row.get('id', idx)}", source="arc",
                         category="science_mc", difficulty="challenge", kind="choice",
@@ -84,9 +90,15 @@ def norm_arc(row: dict, idx: int, split: str) -> Optional[dict]:
 
 
 def norm_logiqa(row: dict, idx: int, split: str) -> Optional[dict]:
+    if isinstance(row["options"], (str, bytes)):
+        return None  # a bare string would be split into per-character options
     opts = list(row["options"])
     gold = row["correct_option"]
-    if not isinstance(gold, int) or not (0 <= gold < len(opts)) or len(opts) > len(LETTERS):
+    # bool is an int subclass (True would silently become option B), and
+    # fewer than 2 options must drop the row, not trip make_example's assert.
+    if (isinstance(gold, bool) or not isinstance(gold, int)
+            or not (2 <= len(opts) <= len(LETTERS)) or not (0 <= gold < len(opts))
+            or any(not isinstance(o, str) or not o.strip() for o in opts)):
         return None
     problem = f"{row['context'].strip()}\n\n{row['query'].strip()}"
     return make_example(id=f"logiqa-{split}-{idx}", source="logiqa", category="logical_mc",
