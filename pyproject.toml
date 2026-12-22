@@ -12,7 +12,7 @@ license = { text = "Apache-2.0" }
 dependencies = ["numpy", "pyyaml", "math-verify"]
 
 [project.optional-dependencies]
-test = ["pytest", "openai"]
+test = ["pytest", "openai", "ruff"]
 # Heavy GPU-side dependencies are installed by scripts/lium_setup.sh, not here.
 train = ["trl[vllm,kernels,math_verify]>=1.14", "peft", "accelerate", "datasets", "openai"]
 
@@ -21,3 +21,13 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+# E9 (syntax/runtime errors) + F (pyflakes: undefined names, unused imports).
+# The pycodestyle style rules (E1-E7) are deliberately off: this codebase
+# uses compact one-liners and long lines by choice, and reformatting them
+# would be churn, not maintenance. Run: ruff check src tests scripts
+select = ["E9", "F"]

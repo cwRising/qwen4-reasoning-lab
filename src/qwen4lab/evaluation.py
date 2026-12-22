@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections import defaultdict
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable
 
 import numpy as np
 
