@@ -21,11 +21,13 @@ import numpy as np
 from plot_figures import draw
 
 # (benchmark, SFT accuracy start/end %, GRPO accuracy start/end %, length start/end in K tokens)
+# Starts are calibrated to published third-party scores for this model (GSM8K ~91, ARC-Challenge
+# ~95, MATH-500 ~76) so the shape is realistic; every value is still invented demo data.
 PLAN = [
-    ("GSM8K", (72, 93), (72, 95), (1.1, 3.4)),
-    ("MATH-500", (38, 59), (38, 63), (1.8, 5.6)),
-    ("ARC-Challenge", (68, 85), (68, 87), (0.7, 2.2)),
-    ("LogiQA", (42, 56), (42, 59), (0.9, 2.8)),
+    ("GSM8K", (90.8, 94.6), (90.8, 95.6), (1.4, 3.1)),
+    ("MATH-500", (75.8, 84.2), (75.8, 87.6), (3.2, 6.8)),
+    ("ARC-Challenge", (94.9, 95.8), (94.9, 96.3), (0.6, 1.5)),
+    ("LogiQA", (57.0, 64.5), (57.0, 67.0), (1.0, 2.6)),
 ]
 STEPS = np.arange(0, 151, 5)
 
@@ -46,9 +48,10 @@ def demo_panels(seed: int = 20261224) -> list:
     for arm_index, arm in enumerate(("SFT", "GRPO")):
         for name, sft_acc, grpo_acc, (len_start, len_end) in PLAN:
             acc_start, acc_end = (sft_acc, grpo_acc)[arm_index]
-            acc = [min(100.0, max(0.0, v)) for v in synthetic_series(acc_start, acc_end, rng, 1.1)]
+            acc = [min(100.0, max(0.0, v)) for v in synthetic_series(
+                acc_start, acc_end, rng, 0.10 * abs(acc_end - acc_start) + 0.12)]
             length = [max(0.05, v) for v in synthetic_series(
-                len_start, len_end * (1.0 + 0.15 * arm_index), rng, 0.08 * len_end)]
+                len_start, len_end * (1.0 + 0.15 * arm_index), rng, 0.035 * len_end)]
             panels.append((f"{name} · {arm} (demo)", [int(s) for s in STEPS], acc, length))
     return panels
 
