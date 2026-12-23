@@ -71,6 +71,27 @@ def test_mcnemar_exact_known_values():
     assert mcnemar_exact(3, 12) == pytest.approx(0.03516, abs=1e-4)
 
 
+def test_evaluation_params_reject_invalid_values():
+    # Negative discordant counts returned p=0.0 instead of failing.
+    for b, c in [(-1, 5), (5, -1), (True, 5), (1.5, 5)]:
+        with pytest.raises(ValueError):
+            mcnemar_exact(b, c)
+    # alpha outside (0, 1) inverted/collapsed the CI; n_boot=0 crashed in numpy.
+    for kwargs in [{"alpha": 0}, {"alpha": 1}, {"alpha": 2}, {"alpha": float("nan")},
+                   {"alpha": True}, {"n_boot": 0}, {"n_boot": -5}, {"n_boot": True}]:
+        with pytest.raises(ValueError):
+            bootstrap_ci([0.0, 1.0], **kwargs)
+    assert bootstrap_ci([0.0, 1.0], n_boot=1, alpha=0.5)[0] <= bootstrap_ci([0.0, 1.0], n_boot=1, alpha=0.5)[1]
+
+    async def chat(messages):
+        return {"content": "", "finish_reason": "stop", "completion_tokens": 0}
+
+    # concurrency=0 deadlocked on Semaphore(0) instead of failing fast.
+    for bad in [0, -1, True, 1.5]:
+        with pytest.raises(ValueError):
+            asyncio.run(run_eval(chat, [ex(0)], concurrency=bad))
+
+
 def _recs(ids_correct):
     return [{"id": i, "category": "c", "correct": c} for i, c in ids_correct.items()]
 

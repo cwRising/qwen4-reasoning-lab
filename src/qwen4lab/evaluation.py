@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections import defaultdict
+from numbers import Real
 from typing import Awaitable, Callable
 
 import numpy as np
@@ -33,6 +34,10 @@ async def run_eval(chat_fn: ChatFn, examples: list[dict], n_samples: int = 1, co
                    fmt: ReasoningFormat = DEFAULT_FMT) -> list[dict]:
     from .prompts import build_messages
 
+    # Semaphore(0) never releases, so concurrency=0 deadlocks the whole eval
+    # instead of failing; bool is an int subclass (True would silently mean 1).
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int) or concurrency < 1:
+        raise ValueError(f"concurrency must be a positive int, got {concurrency!r}")
     sem = asyncio.Semaphore(concurrency)
 
     async def one(ex: dict, s: int) -> dict:
@@ -59,6 +64,13 @@ def per_problem_accuracy(records: list[dict]) -> dict[str, float]:
 
 
 def bootstrap_ci(values, n_boot: int = 2000, seed: int = 0, alpha: float = 0.05) -> tuple[float, float]:
+    # alpha outside (0, 1) silently inverts or collapses the interval
+    # (alpha=2 returns lo > hi); n_boot=0 crashes deep inside numpy.
+    if isinstance(n_boot, bool) or not isinstance(n_boot, int) or n_boot < 1:
+        raise ValueError(f"n_boot must be a positive int, got {n_boot!r}")
+    if isinstance(alpha, bool) or not isinstance(alpha, Real) \
+            or not math.isfinite(alpha) or not 0.0 < alpha < 1.0:
+        raise ValueError(f"alpha must be a real number in (0, 1), got {alpha!r}")
     v = np.asarray(list(values), dtype=float)
     if v.size == 0:
         return (float("nan"), float("nan"))
@@ -92,6 +104,11 @@ def summarize(records: list[dict]) -> dict:
 
 def mcnemar_exact(b: int, c: int) -> float:
     """Two-sided exact McNemar p-value. b = base-only correct, c = tuned-only correct."""
+    # A negative count makes range(k + 1) empty, so mcnemar_exact(-1, 5)
+    # returned p=0.0 -- maximally "significant" -- instead of failing.
+    for name, value in (("b", b), ("c", c)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative int, got {value!r}")
     n = b + c
     if n == 0:
         return 1.0
