@@ -41,7 +41,8 @@ reasoning. A well-measured null result is still useful to anyone planning the sa
 ## Status
 
 > **No GPU run has happened yet and there are no results.** The CPU-verifiable parts are tested; the GPU launch
-> scripts are written but unrun. The table below is kept deliberately blunt.
+> scripts are written but unrun. The table below is kept deliberately blunt. Next step, which needs no GPU: the
+> base-model baseline on all four test sets through a hosted API ([Gate 1a](docs/baseline_api.md)).
 
 | Component | State |
 |---|---|
@@ -52,6 +53,7 @@ reasoning. A well-measured null result is still useful to anyone planning the sa
 | **C++17 n-gram accelerator** | tested: equals pure Python on random data, C++ unit tests under ASan+UBSan, 6.2-6.7x faster on 1 core (synthetic text) |
 | Evaluation harness, bootstrap CI, paired comparison, exact McNemar | tested (CPU) |
 | `evaluate.py`, `sample_rft.py`, `compare_results.py` end to end | tested against a fake OpenAI-compatible server |
+| `evaluate.py` against a hosted API (key from env, never saved; separate reasoning field; provider pinning; `--resume`) | tested against a fake hosted API; **real run pending** ([Gate 1a](docs/baseline_api.md)) |
 | `prepare_data.py` (downloads real datasets) | **not yet run** (author's sandbox had no Hugging Face access) |
 | `train_sft.py`, `train_grpo.py`, vLLM serve scripts | **not yet run on a GPU** - only data/reward dry-runs |
 | Qwen4 reasoning tags, LoRA target modules, memory fit on 141 GB | **assumptions** - confirmed by [Gate 0](docs/gate0_smoke_test.md) |
@@ -162,16 +164,26 @@ scripts/serve_vllm_grpo.sh & python scripts/train_grpo.py      # async GRPO + Lo
 python scripts/compare_results.py --base results/base --tuned results/sft
 ```
 
+Baseline without a GPU (hosted API, a few dollars): see [docs/baseline_api.md](docs/baseline_api.md).
+
+```bash
+python scripts/prepare_data.py --eval-only                     # the four official test sets only
+python scripts/evaluate.py --base-url https://openrouter.ai/api/v1 --api-key-env OPENROUTER_API_KEY \
+  --model qwen/qwen4-35b-a3b --reasoning-effort "" --extra-body '{"reasoning": {"effort": "high"}}' \
+  --concurrency 8 --max-retries 6 --out results/baseline-api  # add --resume to retry failed requests
+python scripts/results_table.py results/baseline-api           # markdown table for the README
+```
+
 ## Repository layout
 
 ```
 csrc/           ngram_overlap.cpp (C++17 accelerator), test_ngram_overlap.cpp (sanitizer tests), Makefile
-src/qwen4lab/   answers  verifiers  rewards  prompts  data  rft  evaluation  fastngram  budget
-scripts/        prepare_data  evaluate  sample_rft  train_sft  train_grpo  compare_results  bench_decontam
+src/qwen4lab/   answers  verifiers  rewards  prompts  data  rft  evaluation  openai_compat  fastngram  budget
+scripts/        prepare_data  evaluate  sample_rft  train_sft  train_grpo  compare_results  results_table  bench_decontam
                 check_template  inspect_model            <- Gate-0 diagnostics (CPU)
                 serve_vllm_eval.sh  serve_vllm_grpo.sh  lium_setup.sh  build_native.sh
 configs/        data.yaml  sft.yaml  grpo.yaml
-docs/           research_plan  compute_budget  gate0_smoke_test  lium_application
+docs/           research_plan  compute_budget  baseline_api  gate0_smoke_test  lium_application
 tests/          unit tests + end-to-end CLI tests against a fake vLLM server
 ```
 
@@ -186,6 +198,8 @@ Details and the price-sensitivity table: [docs/compute_budget.md](docs/compute_b
 ## Roadmap
 
 - [x] **v0.1** - tested CPU core, C++ accelerator, evaluation/RFT tooling, launch scripts, documentation
+- [ ] **Gate 1a** - base-model scores with CIs on all four test sets through a hosted API, no GPU needed
+  ([docs/baseline_api.md](docs/baseline_api.md))
 - [ ] **Gate 0** - smoke test: confirm template tags, LoRA targets, memory fit, measured throughput
 - [ ] **Gate 1** - base-model scores with confidence intervals on four benchmarks
 - [ ] **Gate 2** - rejection sampling + LoRA SFT, validation-based checkpoint choice

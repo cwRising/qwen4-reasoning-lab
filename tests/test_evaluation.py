@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from qwen4lab.evaluation import (bootstrap_ci, mcnemar_exact, paired_compare, per_problem_accuracy,
-                                 run_eval, score_sample, summarize)
+                                 run_eval, score_response, score_sample, summarize)
 
 
 def ex(i, ans="6", kind="math", cat="algebra"):
@@ -49,6 +49,43 @@ def test_run_eval_with_fake_backend_and_failures():
     assert s["n_problems"] == 3 and abs(s["accuracy"] - 1 / 3) < 1e-9
     assert abs(s["request_error_rate"] - 2 / 6) < 1e-9       # failures are surfaced, not hidden
     assert 0.0 <= s["ci95"][0] <= s["accuracy"] <= s["ci95"][1] <= 1.0
+
+
+def test_score_response_with_separate_reasoning_field():
+    e = ex(0)
+    # A reasoning parser strips the tags: content is the final answer only.
+    assert score_response(e, {"content": "\\boxed{6}", "reasoning": "t", "finish_reason": "stop"}) == \
+        {"correct": True, "format_ok": True, "thinking_truncated": False}
+    # Ran out of tokens while still thinking: truncated, even though content has no tags.
+    s = score_response(e, {"content": "", "reasoning": "still thinking", "finish_reason": "length"})
+    assert s == {"correct": False, "format_ok": False, "thinking_truncated": True}
+    s = score_response(e, {"content": None, "reasoning": "still thinking", "finish_reason": "length"})
+    assert s["thinking_truncated"] is True
+    # Finished thinking but wrote no answer: a format failure, not truncation.
+    s = score_response(e, {"content": "", "reasoning": "done", "finish_reason": "stop"})
+    assert s["thinking_truncated"] is False
+    # Answer written, then cut off: the answer is graded as usual.
+    s = score_response(e, {"content": "\\boxed{6} and", "reasoning": "t", "finish_reason": "length"})
+    assert s["correct"] is True and s["thinking_truncated"] is False
+    # No reasoning field at all: identical to score_sample.
+    assert score_response(e, {"content": "<think>x", "finish_reason": "length"}) == score_sample(e, "<think>x")
+
+
+def test_run_eval_skip_and_on_record():
+    examples = [ex(0, "1"), ex(1, "2")]
+    seen = []
+
+    async def chat(messages):
+        return {"content": "\\boxed{1}", "reasoning": "r", "finish_reason": "stop", "completion_tokens": 3,
+                "provider": "P", "served_model": "m"}
+
+    recs = asyncio.run(run_eval(chat, examples, n_samples=2, concurrency=2, skip={("p0", 1), ("p1", 0)},
+                                on_record=seen.append, keep_reasoning=True))
+    assert sorted((r["id"], r["sample"]) for r in recs) == [("p0", 0), ("p1", 1)]
+    assert sorted(id(r) for r in seen) == sorted(id(r) for r in recs)
+    assert all(r["reasoning"] == "r" and r["provider"] == "P" and r["served_model"] == "m" for r in recs)
+    recs = asyncio.run(run_eval(chat, examples[:1], n_samples=1, concurrency=1))
+    assert "reasoning" not in recs[0]
 
 
 def test_per_problem_accuracy_averages_samples():

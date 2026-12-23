@@ -30,8 +30,34 @@ def score_sample(ex: dict, content: str, fmt: ReasoningFormat = DEFAULT_FMT) -> 
     }
 
 
+def score_response(ex: dict, resp: dict, fmt: ReasoningFormat = DEFAULT_FMT) -> dict:
+    """score_sample for a chat_fn response, which may carry the thinking in a separate `reasoning` field.
+
+    With a reasoning parser (vLLM --reasoning-parser, and most hosted APIs) `content` holds no tags, so
+    score_sample alone cannot see an unfinished thinking block: thinking that hit the token limit before
+    any answer was written must still count as truncated, not as a plain format failure.
+    """
+    content = resp.get("content") or ""
+    s = score_sample(ex, content, fmt)
+    if (not s["thinking_truncated"] and resp.get("reasoning") and not content.strip()
+            and resp.get("finish_reason") == "length"):
+        s["thinking_truncated"] = True
+    return s
+
+
+def is_request_error(rec: dict) -> bool:
+    return str(rec.get("finish_reason", "")).startswith("error")
+
+
 async def run_eval(chat_fn: ChatFn, examples: list[dict], n_samples: int = 1, concurrency: int = 32,
-                   fmt: ReasoningFormat = DEFAULT_FMT) -> list[dict]:
+                   fmt: ReasoningFormat = DEFAULT_FMT, skip: set | frozenset = frozenset(),
+                   on_record: Callable[[dict], None] | None = None,
+                   keep_reasoning: bool = False) -> list[dict]:
+    """Sample every (example, sample index) pair not in `skip`; returns the new records only.
+
+    on_record is called with each record as soon as it is scored (e.g. to append it to a file, so an
+    interrupted run can be resumed). keep_reasoning stores the separately returned thinking text.
+    """
     from .prompts import build_messages
 
     # Semaphore(0) never releases, so concurrency=0 deadlocks the whole eval
@@ -51,12 +77,20 @@ async def run_eval(chat_fn: ChatFn, examples: list[dict], n_samples: int = 1, co
                 resp = {"content": "", "finish_reason": f"error:{type(e).__name__}", "completion_tokens": 0}
         rec = {"id": ex["id"], "source": ex["source"], "category": ex["category"],
                "difficulty": ex["difficulty"], "kind": ex["kind"], "answer": ex["answer"],
-               "sample": s, "output": resp["content"], "finish_reason": resp.get("finish_reason"),
+               "sample": s, "output": resp.get("content") or "", "finish_reason": resp.get("finish_reason"),
                "completion_tokens": resp.get("completion_tokens", 0)}
-        rec.update(score_sample(ex, resp["content"], fmt))
+        for key in ("served_model", "provider"):  # provenance from hosted APIs / routers
+            if resp.get(key):
+                rec[key] = resp[key]
+        if keep_reasoning:
+            rec["reasoning"] = resp.get("reasoning") or ""
+        rec.update(score_response(ex, resp, fmt))
+        if on_record is not None:
+            on_record(rec)
         return rec
 
-    return await asyncio.gather(*(one(ex, s) for ex in examples for s in range(n_samples)))
+    return await asyncio.gather(*(one(ex, s) for ex in examples for s in range(n_samples)
+                                  if (ex["id"], s) not in skip))
 
 
 def per_problem_accuracy(records: list[dict]) -> dict[str, float]:
@@ -99,7 +133,7 @@ def summarize(records: list[dict]) -> dict:
         "format_rate": sum(r["format_ok"] for r in records) / n,
         "truncated_thinking_rate": sum(r["thinking_truncated"] for r in records) / n,
         "length_cutoff_rate": sum(r.get("finish_reason") == "length" for r in records) / n,
-        "request_error_rate": sum(str(r.get("finish_reason", "")).startswith("error") for r in records) / n,
+        "request_error_rate": sum(is_request_error(r) for r in records) / n,
         "mean_completion_tokens": float(np.mean([r.get("completion_tokens", 0) for r in records])),
         "by_category": {c: {"n": len(v), "accuracy": float(np.mean(v))} for c, v in sorted(by_cat.items())},
     }

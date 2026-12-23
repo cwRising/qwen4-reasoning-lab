@@ -4,6 +4,16 @@ Form: https://lium.io/grants (sign in, link GitHub, add X handle). Lium states t
 are reviewed individually, granted credit expires within 90 days, and requests that publicly credit Lium are prioritised.
 Replace the bracketed items before submitting.
 
+**Re-application checklist** (the first request was declined because the repository did not yet show a working
+baseline evaluation with results):
+- [ ] Gate 1a done: `results/baseline-api/` committed with `summary.json`, `samples_*.jsonl` and `RESULTS.md`,
+      request error rate 0 on all four benchmarks ([baseline_api.md](baseline_api.md)).
+- [ ] README shows the baseline table in its first screen; the "no results" wording is gone.
+- [ ] `docs/compute_budget.md` re-derived from the measured completion lengths.
+- [ ] The GPU type in the form matches this text: the plan is H200, because the BF16 weights (~114 GB) do not fit
+      in one 80 GB H100. If you request H100 instead, change the plan (and this text) to match.
+- [ ] All bracketed items below are filled in.
+
 ---
 
 **Project:** Qwen4 Reasoning Lab - a paired-statistics study of verifiable-reward fine-tuning for Qwen4-35B-A3B
@@ -21,12 +31,31 @@ to the untouched base model with paired bootstrap confidence intervals and exact
 The honest prior is that gains may be small or null; a clear negative result with open code is an acceptable and
 useful outcome. Targets are therefore defined as falsifiable statistical criteria, not promised percentages.
 
+## Since the previous request
+The earlier request was declined because the repository did not yet show a working baseline evaluation. It now
+does: the untouched Qwen4-35B-A3B was evaluated on all four official test sets ([N] problems in total) through a
+hosted API, with no credit used. Results, with 95% bootstrap CIs and every per-problem output, are in
+`results/baseline-api/` ([link to RESULTS.md]):
+
+| benchmark | accuracy | 95% CI | hit token limit |
+|---|---|---|---|
+| GSM8K | [x]% | [lo-hi] | [x]% |
+| MATH-500 | [x]% | [lo-hi] | [x]% |
+| ARC-Challenge | [x]% | [lo-hi] | [x]% |
+| LogiQA | [x]% | [lo-hi] | [x]% |
+
+[One or two sentences on what the baseline implies: which benchmarks have headroom and are training targets,
+which are saturated and become regression guards, and how the measured completion lengths changed the budget.]
+
 ## What already exists (before any credit is used)
+* A complete base-model baseline on the four official test sets (above), produced by the same evaluation code that
+  will score the tuned models.
 * Public repo with a CPU-tested core: answer extraction, symbolic verifiers, TRL reward functions, dataset hygiene
   (official-split separation, de-duplication, 13-gram test decontamination), evaluation statistics - covered by a CI test suite.
 * End-to-end tests of the evaluation and rejection-sampling scripts against a fake OpenAI-compatible server.
 * Launch scripts for vLLM serving, LoRA SFT and async GRPO, and a documented smoke-test gate. The GPU scripts have
-  **not** been run yet - that is the first thing the credit would pay for.
+  **not** been run yet - that is the first thing the credit would pay for. Stage 1 below re-runs the baseline under
+  the local vLLM flags that will also serve the tuned adapters, so the base-vs-tuned comparison is like for like.
 
 ## Why GPU credit is needed
 The BF16 policy is ~114 GB, so training needs H200-class memory: one H200 serves rollouts with vLLM while a second trains
