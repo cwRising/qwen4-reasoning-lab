@@ -39,8 +39,9 @@ parameters, ~3B active per token, plus ~20B n-gram embedding parameters; Apache-
 <!-- results:start -->
 > [!NOTE]
 > **Pending its first GPU run.** The [GPU baseline on Lium](.github/workflows/gpu-baseline-lium.yml) workflow runs it
-> in one click: it rents one H100, serves the model with vLLM, scores all 3,642 problems and writes the table here, with
-> every per-problem output in `results/baseline-gpu/`. On any other GPU machine: `bash scripts/gpu_baseline.sh`.
+> in one click: it rents one H100, serves the model with vLLM, scores all 3,642 problems and writes the table here,
+> with a figure of accuracy against thinking budget for each benchmark and every per-problem output in
+> `results/baseline-gpu/`. On any other GPU machine: `bash scripts/gpu_baseline.sh`.
 <!-- results:end -->
 
 ### Grader audit (CPU, real test sets)
@@ -161,6 +162,8 @@ python scripts/sample_rft.py --model Qwen/Qwen4-35B-A3B        # verified self-s
 python scripts/train_sft.py                                    # LoRA SFT
 scripts/serve_vllm_grpo.sh & python scripts/train_grpo.py      # async GRPO + LoRA (2 GPUs)
 python scripts/compare_results.py --base results/baseline-gpu --tuned results/sft
+python scripts/plot_figures.py training outputs/grpo/trainer_state.json --labels GRPO \
+    --out results/grpo/training_curves.png                     # accuracy and response length per training step
 ```
 
 Follow [docs/gate0_smoke_test.md](docs/gate0_smoke_test.md) for the order and the pass/fail criteria.
@@ -171,6 +174,7 @@ Follow [docs/gate0_smoke_test.md](docs/gate0_smoke_test.md) for the order and th
 ```
 src/qwen4lab/   answers · verifiers · rewards · prompts · data · rft · evaluation · openai_compat · fastngram · budget
 scripts/        fetch_eval_sets · audit_verifier · gpu_baseline.sh · evaluate · results_table · update_readme_results
+                plot_figures
                 prepare_data · sample_rft · train_sft · train_grpo · compare_results · bench_decontam
                 serve_vllm_eval.sh · serve_vllm_grpo.sh · check_template · inspect_model · lium_setup.sh
 csrc/           ngram_overlap.cpp (C++17 accelerator), sanitizer tests, Makefile
@@ -187,7 +191,7 @@ docs/           research_plan · compute_budget · baseline_api · gate0_smoke_t
 - [x] **Automation**: one-command GPU baseline and one-click Lium workflow, tested end to end against a stand-in GPU
 - [ ] **Gates 0 + 1**: base-model scores with CIs on the four benchmarks; measured throughput replaces the budget estimates
 - [ ] **Gate 2**: rejection sampling + LoRA SFT, checkpoint chosen on validation
-- [ ] **Gate 3**: async GRPO arm
+- [ ] **Gate 3**: async GRPO arm, with training curves (accuracy and response length per step)
 - [ ] **Gate 4**: paired comparison report, public adapters and model cards
 - [ ] Later: stacked SFT -> GRPO; AIME as an evaluation-only set; difficulty-filtered RL prompts
 

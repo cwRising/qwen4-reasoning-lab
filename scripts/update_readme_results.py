@@ -39,7 +39,11 @@ def block(run_dir: Path, readme_dir: Path) -> str:
     if a.get("limit"):
         notes.append(f"**Partial run:** first {a['limit']} problems of each benchmark.")
     notes.append(f"Every output with its score: [`{rel}/`]({rel}/) · full table: [`RESULTS.md`]({rel}/RESULTS.md)")
-    return "\n".join(lines) + "\n\n" + "  \n".join(notes)
+    figure = ""
+    if (run_dir / "thinking_budget.png").exists():
+        figure = (f'<img src="{rel}/thinking_budget.png" width="100%" alt="Accuracy (purple) and answers finished '
+                  f'(orange) versus thinking budget, per benchmark">\n\n')
+    return "\n".join(lines) + "\n\n" + figure + "  \n".join(notes)
 
 
 def inject(readme: str, new_block: str) -> str:

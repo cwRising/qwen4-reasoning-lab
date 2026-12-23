@@ -80,6 +80,9 @@ def main():
                                train_dataset=ds, peft_config=peft_config)
     trainer.train()   # log must contain "Adapter-only vLLM sync enabled" (per the TRL/HF write-up)
     trainer.save_model(cfg["output_dir"] + "/final_adapter")
+    # <output_dir>/trainer_state.json: the per-step log (correctness reward, completion length, ...) that
+    # scripts/plot_figures.py training turns into accuracy / response-length curves
+    trainer.save_state()
 
 
 if __name__ == "__main__":

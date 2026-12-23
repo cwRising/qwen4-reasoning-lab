@@ -58,7 +58,7 @@ if [[ "${SKIP_INSTALL:-0}" != 1 ]]; then
   # shellcheck disable=SC1091
   . "$VENV/bin/activate"
   python3 -m pip install -q -U pip
-  python3 -m pip install -q "$VLLM_SPEC" hf_transfer
+  python3 -m pip install -q "$VLLM_SPEC" hf_transfer matplotlib
   python3 -m pip install -q -e ".[test]"
 fi
 
@@ -207,5 +207,6 @@ env = {
 print(json.dumps(env, indent=2))
 EOF
 python3 scripts/results_table.py "$OUT" --title "Qwen4-35B-A3B base model on GPU (Gate 1)" --out "$OUT/RESULTS.md"
+python3 scripts/plot_figures.py budget "$OUT" || echo "(thinking-budget figure skipped)"
 no_errors || die "request errors remain after retries; results in $OUT are not publishable yet"
 log "Done: $OUT/RESULTS.md"
