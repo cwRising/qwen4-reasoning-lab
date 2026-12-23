@@ -17,3 +17,7 @@ jobs:
         run: QWEN4LAB_NATIVE_LIB=/nonexistent.so python -m pytest -q tests/test_fastngram.py tests/test_data.py
       - name: reward / data dry-run scripts compile
         run: python -m compileall -q scripts src
+      - name: shell scripts pass shellcheck
+        run: |
+          pip install -q shellcheck-py
+          shellcheck -S warning scripts/*.sh
