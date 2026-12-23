@@ -38,11 +38,42 @@ parameters, ~3B active per token, plus ~20B n-gram embedding parameters; Apache-
 
 <!-- results:start -->
 > [!NOTE]
-> **Pending its first GPU run.** The [GPU baseline on Lium](.github/workflows/gpu-baseline-lium.yml) workflow runs it
-> in one click: it rents one H100, serves the model with vLLM, scores all 3,642 problems and writes the table here,
-> with a figure of accuracy against thinking budget for each benchmark and every per-problem output in
-> `results/baseline-gpu/`. On any other GPU machine: `bash scripts/gpu_baseline.sh`.
+> **Pending its first GPU run — no baseline numbers exist yet.** The table below is the exact shape the
+> [GPU baseline on Lium](.github/workflows/gpu-baseline-lium.yml) workflow fills in: it rents one H100, serves
+> the base model with vLLM, scores all 3,642 problems, verifies the run with `scripts/verify_run.py`, and only
+> then writes the numbers here, with a figure of accuracy against thinking budget for each benchmark and every
+> per-problem output in `results/baseline-gpu/`. On any other GPU machine: `bash scripts/gpu_baseline.sh`.
+> Trained arms (Gates 2-3) will be added as further rows under the base row, never instead of it.
+
+| Benchmark | Problems | Accuracy | 95% CI | Format OK | Hit token limit | Mean tokens |
+|:--|--:|--:|:-:|--:|--:|--:|
+| GSM8K | 1,319 | — | — | — | — | — |
+| MATH-500 | 500 | — | — | — | — | — |
+| ARC-Challenge | 1,172 | — | — | — | — | — |
+| LogiQA | 651 | — | — | — | — | — |
 <!-- results:end -->
+
+#### Reproducing the baseline, and checking it
+
+Like open-r1's reproduction of DeepSeek's published scores, the baseline exists to prove the evaluation
+pipeline measures correctly before anything is trained. The exact commands are in [Reproduce](#reproduce);
+every run publishes its full evaluation logs — one record per problem with the model's output, its score and
+its token count — in `results/baseline-gpu/` (`samples_<benchmark>.jsonl`, `summary.json`, `environment.json`,
+`RESULTS.md`), the same way DeepScaleR publishes its evaluation logs. Anyone can recompute the table from
+those logs, and the pipeline itself must: `python scripts/verify_run.py results/baseline-gpu --data-dir
+data/processed` recomputes every published number from the raw records, re-scores every output with the
+project graders, checks the test-set hashes, and refuses publication if anything disagrees, if a benchmark is
+missing, or if any request failed. See [docs/run_audit.md](docs/run_audit.md).
+
+#### Training curves (synthetic demo — not results)
+
+<img src="assets/demo_training_curves.svg" width="100%" alt="Synthetic demo training curves: eight panels, four benchmarks under the SFT and GRPO arms, accuracy in purple and response length in orange">
+
+**This figure is invented data, labelled synthetic in the image itself.** No training run has happened yet; it
+fixes the reporting format in advance — one panel per benchmark and arm, training accuracy (purple, left) and
+mean response length (orange, right) per step, the curves RL-reasoning papers report — and will be replaced at
+Gate 3 by `scripts/plot_figures.py training` output from the real `trainer_state.json` files. Regenerate the
+demo with `python scripts/make_demo_figure.py`. No number in it is a measurement.
 
 ### Grader audit (CPU, real test sets)
 
@@ -121,6 +152,7 @@ graded, unfinished reasoning scores 0 on every reward, and the format reward is 
 | **Checkpoints are chosen on the validation split only** | no selection on test |
 | All four benchmarks are always reported, with format, truncation and token-limit rates and mean completion length | gains bought with longer or broken outputs are visible |
 | A run is published only once its request-error rate is 0; null and negative results are published | the point is the measurement |
+| **A run is published only after `verify_run.py` recomputes it from its raw logs** | a generated table is only as honest as the file it was generated from |
 
 **Hypotheses** ([research plan](docs/research_plan.md)): H1, the SFT arm improves at least one benchmark with no
 regression above 1 point; H2, the GRPO arm does under the same criteria; H0, neither is distinguishable from noise.
@@ -141,13 +173,16 @@ python scripts/audit_verifier.py        # grader audit -> results/verifier-audit
 with a spend cap) and save it as the repository secret `LIUM_API_KEY`. Then **Actions > GPU baseline on Lium > Run
 workflow**. The workflow picks the cheapest H100 with a CUDA 13 driver under your price cap, runs
 [`scripts/gpu_baseline.sh`](scripts/gpu_baseline.sh), copies the results back, **always removes the pod**, and
-commits `results/baseline-gpu/` and the table above. Expect 2-3 GPU-hours; the budget input caps the pod's lifetime.
+commits `results/baseline-gpu/` and the table above. The workflow runs `scripts/verify_run.py` on the
+copied-back results and fails instead of committing if the audit does not pass. Expect 2-3 GPU-hours; the
+budget input caps the pod's lifetime.
 
 **3. Any GPU machine.** One command installs vLLM, builds the test sets, serves the model (BF16 on GPUs with at least
 130 GB, the FP8 checkpoint on 80 GB), smoke-tests it, runs the baseline and records hardware and throughput:
 
 ```bash
 bash scripts/gpu_baseline.sh            # LIMIT=50 for a quick partial run
+python scripts/verify_run.py results/baseline-gpu --data-dir data/processed   # before quoting any number
 ```
 
 **4. No GPU.** The same evaluation through a hosted API: [docs/baseline_api.md](docs/baseline_api.md).
@@ -172,15 +207,16 @@ Follow [docs/gate0_smoke_test.md](docs/gate0_smoke_test.md) for the order and th
 ## Repository layout
 
 ```
-src/qwen4lab/   answers · verifiers · rewards · prompts · data · rft · evaluation · openai_compat · fastngram · budget
-scripts/        fetch_eval_sets · audit_verifier · gpu_baseline.sh · evaluate · results_table · update_readme_results
+src/qwen4lab/   answers · verifiers · rewards · prompts · data · rft · evaluation · openai_compat · fastngram · budget · run_audit
+scripts/        fetch_eval_sets · audit_verifier · gpu_baseline.sh · evaluate · verify_run · make_demo_run · make_demo_figure
+                results_table · update_readme_results
                 plot_figures
                 prepare_data · sample_rft · train_sft · train_grpo · compare_results · bench_decontam
                 serve_vllm_eval.sh · serve_vllm_grpo.sh · check_template · inspect_model · lium_setup.sh
 csrc/           ngram_overlap.cpp (C++17 accelerator), sanitizer tests, Makefile
 configs/        data.yaml · sft.yaml · grpo.yaml
 results/        verifier-audit/ (now) · baseline-gpu/ (Gate 1) · sft/ · grpo/
-docs/           research_plan · compute_budget · baseline_api · gate0_smoke_test · lium_application
+docs/           research_plan · compute_budget · baseline_api · gate0_smoke_test · lium_application · run_audit
 .github/        tests.yml (CI) · gpu-baseline-lium.yml (one-click GPU baseline)
 ```
 
@@ -188,7 +224,8 @@ docs/           research_plan · compute_budget · baseline_api · gate0_smoke_t
 
 - [x] **v0.1**: tested CPU core, C++ accelerator, evaluation and RFT tooling, launch scripts
 - [x] **Data and grading**: test sets from sha256-pinned upstream files; grader audit on all 3,642 problems (2 bugs fixed)
-- [x] **Automation**: one-command GPU baseline and one-click Lium workflow, tested end to end against a stand-in GPU
+- [x] **Automation**: one-command GPU baseline and one-click Lium workflow, tested end to end against a stand-in GPU;
+  a publish gate (`verify_run.py`) recomputes every run from its raw logs before any number reaches this page
 - [ ] **Gates 0 + 1**: base-model scores with CIs on the four benchmarks; measured throughput replaces the budget estimates
 - [ ] **Gate 2**: rejection sampling + LoRA SFT, checkpoint chosen on validation
 - [ ] **Gate 3**: async GRPO arm, with training curves (accuracy and response length per step)
@@ -252,6 +289,10 @@ tags as a parameter and follows TRL's reward-function signature.
 * [LoRA Without Regret](https://thinkingmachines.ai/blog/lora/) (Thinking Machines)
 * [Defeating the Training-Inference Mismatch via FP16](https://huggingface.co/papers/2510.26788)
 * [Math-Verify](https://github.com/huggingface/Math-Verify)
+* Evaluation-reporting precedents: [simpleRL-reason](https://github.com/hkust-nlp/simpleRL-reason)
+  (baseline-first results table), [open-r1](https://github.com/huggingface/open-r1) (reproduce the
+  evaluation before training, publish the command), [DeepScaleR / rllm](https://github.com/agentica-project/rllm)
+  (full evaluation logs published with the scores)
 </details>
 
 ## Citation

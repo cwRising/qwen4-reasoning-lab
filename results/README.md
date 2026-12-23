@@ -20,4 +20,5 @@ Each run of `scripts/evaluate.py` writes one directory:
 Reporting rules: all four benchmarks are always reported (including regressions), with sample counts, 95% bootstrap CIs
 on paired differences and exact McNemar p-values; checkpoints are chosen on the validation split only; failed and null
 runs are published too. A run is published only once its request error rate is 0 on every benchmark (re-run with
-`--resume` until it is).
+`--resume` until it is) and `scripts/verify_run.py <run-dir> --data-dir data/processed` has recomputed every
+number from the raw `samples_*.jsonl` logs and re-scored every output (see `docs/run_audit.md`).

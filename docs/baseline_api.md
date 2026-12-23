@@ -98,6 +98,7 @@ every benchmark shows `errors=0.000`. Do not change any sampling flag between re
 **7. Publish.**
 
 ```bash
+python scripts/verify_run.py results/baseline-api --data-dir data/processed   # publish gate; must pass first
 python scripts/results_table.py results/baseline-api \
   --title "Qwen4-35B-A3B base model, hosted API (Gate 1a)" --out results/baseline-api/RESULTS.md
 ```

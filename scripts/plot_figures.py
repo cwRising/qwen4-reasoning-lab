@@ -96,7 +96,8 @@ def draw(panels, xlabel: str, left_label: str, right_label: str, legend: tuple[s
         fig.text(0.5, 0.995, note, ha="center", va="top", fontsize=9, color="#555555")
     fig.tight_layout(rect=(0.03, 0.08, 0.97, 0.96 if note else 1.0))
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, dpi=150)
+    # No date in SVG metadata: the same data must produce the same file, byte for byte.
+    fig.savefig(out, dpi=150, metadata={"Date": None} if out.suffix == ".svg" else None)
     plt.close(fig)
     return out
 
