@@ -61,6 +61,7 @@ def test_update_readme_replaces_only_the_marked_block(repo):
     assert "| LogiQA | 651 | **50.0%** |" in text
     assert "Hardware: 1x NVIDIA H100 80GB HBM3" in text and "run 2026-12-24" in text
     assert "[`results/baseline-gpu/`](results/baseline-gpu/)" in text
+    assert "thinking_budget.png" not in text                  # no figure file, no image tag
     # idempotent: a second run gives the same file
     subprocess.run([sys.executable, str(ROOT / "scripts/update_readme_results.py"), str(run), "--readme", str(readme)],
                    check=True, capture_output=True, timeout=60)
@@ -77,3 +78,11 @@ def test_inject_requires_one_ordered_marker_pair():
 def test_the_real_readme_has_the_markers():
     text = (ROOT / "README.md").read_text()
     assert text.count(urr.START) == 1 and text.count(urr.END) == 1
+
+
+def test_update_readme_embeds_the_figure_when_present(repo):
+    tmp, run, readme = repo
+    (run / "thinking_budget.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    subprocess.run([sys.executable, str(ROOT / "scripts/update_readme_results.py"), str(run), "--readme", str(readme)],
+                   check=True, capture_output=True, timeout=60)
+    assert '<img src="results/baseline-gpu/thinking_budget.png"' in readme.read_text()

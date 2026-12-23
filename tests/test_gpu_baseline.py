@@ -125,6 +125,11 @@ def test_full_run_on_fake_gpu(box):
     assert "--reasoning-parser qwen3" in envj["serve_command"] and "nvfp4" not in envj["serve_command"]
     table = (out / "RESULTS.md").read_text()
     assert "Hardware: 1x NVIDIA H100 80GB HBM3" in table and "| gsm8k | 6 | 100.0 |" in table
+    try:
+        import matplotlib  # noqa: F401
+        assert (out / "thinking_budget.png").exists()              # the figure is drawn with the results
+    except ImportError:
+        pass
     smoke = [json.loads(line) for line in (tmp / "smoke" / "samples_gsm8k.jsonl").open()]
     assert smoke[0]["reasoning"] == "hmm"                     # the smoke test keeps the thinking for inspection
     assert port_closed(port)                                  # the server is stopped on exit
