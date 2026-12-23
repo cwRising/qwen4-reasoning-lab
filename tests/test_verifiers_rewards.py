@@ -23,6 +23,35 @@ def test_verify_math(pred, gold, expected):
     assert verify_math(pred, gold) is expected
 
 
+@pytest.mark.parametrize("pred,gold,expected", [
+    # found by scripts/audit_verifier.py: math-verify rounds to 6 decimal places, so near misses passed
+    (r"\boxed{.0000673}", ".0000672", False),
+    (r"\boxed{.000067}", ".0000672", False),
+    (r"\boxed{0.5000001}", "0.5", False),
+    (r"\boxed{0.333333}", r"\frac{1}{3}", False),         # close is not equal
+    (r"\boxed{0.0000672}", ".0000672", True),
+    (r"\boxed{6.72\times10^{-5}}", ".0000672", True),     # not a plain numeral: math-verify decides
+    (r"\boxed{\$1,234.50}", "1234.5", True),
+    (r"\boxed{-\frac{3}{4}}", "-0.75", True),
+    (r"\boxed{3/4}", r"\frac{3}{4}", True),
+    (r"\boxed{50\%}", "50", True),
+    (r"\boxed{1,2}", "12", False),                        # a pair, not twelve
+    (r"\boxed{52_9}", "52_8", False),                     # wrong base
+    (r"\boxed{52_{8}}", "52_8", True),
+    (r"\boxed{53_8}", "52_8", False),
+])
+def test_verify_math_exact_numbers_and_bases(pred, gold, expected):
+    assert verify_math(pred, gold) is expected
+
+
+def test_plain_number():
+    from fractions import Fraction
+    assert verifiers.plain_number("1,234.5") == Fraction(24690, 20)
+    assert verifiers.plain_number(r"\frac{1}{0}") is None
+    assert verifiers.plain_number("1,23") is None and verifiers.plain_number("x") is None
+    assert verifiers.plain_number(".") is None and verifiers.plain_number("-") is None
+
+
 def test_verify_math_symbolic_equivalence_needs_math_verify():
     if not verifiers.HAVE_MATH_VERIFY:
         pytest.skip("math-verify not installed")
