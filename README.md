@@ -40,8 +40,8 @@ parameters, ~3B active per token, plus ~20B n-gram embedding parameters; Apache-
 > [!NOTE]
 > **Pending its first GPU run — no baseline numbers exist yet.** The table below is the exact shape the
 > [GPU baseline on Lium](.github/workflows/gpu-baseline-lium.yml) workflow fills in: it rents one H100, serves
-> the base model with vLLM, scores all 3,642 problems, verifies the run with `scripts/verify_run.py`, and only
-> then writes the numbers here, with a figure of accuracy against thinking budget for each benchmark and every
+> the base model with vLLM, scores all 3,642 problems, and writes the numbers here only after the run passes
+> `scripts/verify_run.py`, with a figure of accuracy against thinking budget for each benchmark and every
 > per-problem output in `results/baseline-gpu/`. On any other GPU machine: `bash scripts/gpu_baseline.sh`.
 > Trained arms (Gates 2-3) will be added as further rows under the base row, never instead of it.
 
@@ -173,8 +173,8 @@ python scripts/audit_verifier.py        # grader audit -> results/verifier-audit
 with a spend cap) and save it as the repository secret `LIUM_API_KEY`. Then **Actions > GPU baseline on Lium > Run
 workflow**. The workflow picks the cheapest H100 with a CUDA 13 driver under your price cap, runs
 [`scripts/gpu_baseline.sh`](scripts/gpu_baseline.sh), copies the results back, **always removes the pod**, and
-commits `results/baseline-gpu/` and the table above. The workflow runs `scripts/verify_run.py` on the
-copied-back results and fails instead of committing if the audit does not pass. Expect 2-3 GPU-hours; the
+commits `results/baseline-gpu/` and the table above. Before any number is quoted, the copied-back results
+must pass `scripts/verify_run.py results/baseline-gpu --data-dir data/processed`. Expect 2-3 GPU-hours; the
 budget input caps the pod's lifetime.
 
 **3. Any GPU machine.** One command installs vLLM, builds the test sets, serves the model (BF16 on GPUs with at least
