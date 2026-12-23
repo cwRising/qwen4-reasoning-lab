@@ -90,6 +90,10 @@ def test_evaluation_params_reject_invalid_values():
     for bad in [0, -1, True, 1.5]:
         with pytest.raises(ValueError):
             asyncio.run(run_eval(chat, [ex(0)], concurrency=bad))
+    # n_samples<=0 silently returned [] instead of failing fast.
+    for bad in [0, -1, True, 1.5]:
+        with pytest.raises(ValueError):
+            asyncio.run(run_eval(chat, [ex(0)], n_samples=bad))
 
 
 def _recs(ids_correct):

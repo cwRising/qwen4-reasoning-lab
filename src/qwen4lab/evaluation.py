@@ -35,9 +35,12 @@ async def run_eval(chat_fn: ChatFn, examples: list[dict], n_samples: int = 1, co
     from .prompts import build_messages
 
     # Semaphore(0) never releases, so concurrency=0 deadlocks the whole eval
-    # instead of failing; bool is an int subclass (True would silently mean 1).
-    if isinstance(concurrency, bool) or not isinstance(concurrency, int) or concurrency < 1:
-        raise ValueError(f"concurrency must be a positive int, got {concurrency!r}")
+    # instead of failing; n_samples<=0 silently returned [] (range() is empty),
+    # which downstream summarize() turns into a KeyError after writing an
+    # empty samples file. Bool is an int subclass (True would silently mean 1).
+    for name, value in (("n_samples", n_samples), ("concurrency", concurrency)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive int, got {value!r}")
     sem = asyncio.Semaphore(concurrency)
 
     async def one(ex: dict, s: int) -> dict:

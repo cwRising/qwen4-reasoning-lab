@@ -22,6 +22,13 @@ def get_reasoning(msg):
 
 
 async def sample_all(args, rows, fmt):
+    # Semaphore(0) never releases, so --concurrency 0 deadlocked the run
+    # instead of failing; --k 0 sampled nothing and then overwrote the SFT
+    # output with an empty file. Bool is an int subclass (True would mean 1).
+    for name in ("k", "concurrency"):
+        value = getattr(args, name)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive int, got {value!r}")
     from openai import AsyncOpenAI
     client = AsyncOpenAI(base_url=args.base_url, api_key=args.api_key, timeout=3600, max_retries=2)
     sem = asyncio.Semaphore(args.concurrency)
@@ -63,6 +70,9 @@ def main():
     ap.add_argument("--think-open", default="<think>")
     ap.add_argument("--think-close", default="</think>")
     a = ap.parse_args()
+    for name in ("k", "concurrency"):  # fail before reading data or touching outputs
+        if getattr(a, name) < 1:
+            ap.error(f"--{name} must be a positive int, got {getattr(a, name)!r}")
     fmt = ReasoningFormat(a.think_open, a.think_close)
     d = Path(a.data_dir)
     for split, out_name in [("train", "sft_rft.jsonl"), ("val", "sft_rft_val.jsonl")]:

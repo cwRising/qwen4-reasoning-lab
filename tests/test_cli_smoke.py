@@ -83,6 +83,18 @@ def test_evaluate_and_compare_end_to_end(tmp_path):
     assert "| gsm8k | 40 | 50.0 | 100.0 | +50.0 |" in p.stdout
 
 
+def test_sample_rft_rejects_nonpositive_k_and_concurrency(tmp_path):
+    # --concurrency 0 deadlocked on Semaphore(0); --k 0 overwrote the SFT
+    # output with an empty file. Both must fail fast, before reading data
+    # (the data dir deliberately does not exist).
+    for flag in ("--concurrency", "--k"):
+        p = subprocess.run([sys.executable, str(ROOT / "scripts/sample_rft.py"), "--model", "m",
+                            "--data-dir", str(tmp_path / "missing"), flag, "0"],
+                           capture_output=True, text=True, timeout=30)
+        assert p.returncode != 0
+        assert "must be a positive int" in p.stderr
+
+
 def test_sample_rft_end_to_end(tmp_path):
     """Fake vLLM with a reasoning parser: reasoning arrives in `reasoning_content`, answer in `content`."""
     from qwen4lab.data import make_example, to_training_row
