@@ -1,5 +1,8 @@
 # Gate 1a - base-model baseline through a hosted API (no GPU needed)
 
+> The main route is the GPU baseline (README, *Reproduce*: one click on a Lium GPU, or `bash scripts/gpu_baseline.sh`
+> on any GPU machine). This page is the fallback when no GPU is available.
+
 **Why this gate exists.** The first Lium credit request was declined because the repository did not yet show a
 working baseline evaluation with results. That is a reasonable bar: a baseline is the cheapest proof that the
 pipeline runs on the real model, and its numbers decide where training can help at all. Qwen4-35B-A3B is served by

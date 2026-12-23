@@ -1,6 +1,10 @@
 # Gate 0 - smoke test (target <= $30, stop if exceeded)
 
 Goal: replace every assumption in this repo with an observation *before* spending real credit.
+
+`scripts/gpu_baseline.sh` automates steps 1, 4 and 5 below together with Gate 1 (environment, test sets, serving,
+smoke test with pass criteria, full baseline, measured throughput), and the **GPU baseline on Lium** workflow runs it
+on a rented GPU in one click. Steps 2, 3, 6 and 7 still need a person.
 Use a pod with 2 x H200 in a single node and an image with Qwen4-capable vLLM.
 
 1. **Environment** - `bash scripts/lium_setup.sh`. Pass: `import vllm, trl, peft` works; `nvidia-smi` shows 2 x 141 GB.
