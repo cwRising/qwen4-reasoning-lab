@@ -1,0 +1,47 @@
+{
+  "eval_only": true,
+  "built_by": "scripts/fetch_eval_sets.py",
+  "sources": {
+    "gsm8k": {
+      "url": "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl",
+      "file": "gsm8k_test.jsonl",
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    "math500": {
+      "url": "https://raw.githubusercontent.com/hkust-nlp/simpleRL-reason/main/eval/data/math500/test.jsonl",
+      "official": "https://github.com/openai/prm800k/blob/main/prm800k/math_splits/test.jsonl (Git LFS oid below)",
+      "file": "math500_test.jsonl",
+      "sha256": "35dc41080a3680858b27fa7e0533d2d547825316fc5dafe5d316f4ccc5a06132"
+    },
+    "arc_challenge": {
+      "url": "https://ai2-public-datasets.s3.amazonaws.com/arc/ARC-V1-Feb2018.zip",
+      "file": "ARC-V1-Feb2018.zip",
+      "sha256": "6d2d5ab50b2ceec6ba5f79c921be77cf2de712ea25a2b3f4fff3acc101cecfa0",
+      "member": "ARC-V1-Feb2018-2/ARC-Challenge/ARC-Challenge-Test.jsonl",
+      "member_sha256": "9fa8ffb3e3a1f88cb302d53dd95aae81e39209ad9bcf974376b319d8fd35717c"
+    },
+    "logiqa": {
+      "url": "https://raw.githubusercontent.com/lgw863/LogiQA-dataset/master/Test.txt",
+      "file": "logiqa_Test.txt",
+      "sha256": "359acb78c37802208f7fde9e2f6574b8526527c63d6a336f90a53f1932cb4701"
+    }
+  },
+  "n_test": {
+    "gsm8k": 1319,
+    "math500": 500,
+    "arc_challenge": 1172,
+    "logiqa": 651
+  },
+  "skipped": {
+    "gsm8k": 0,
+    "math500": 0,
+    "arc_challenge": 0,
+    "logiqa": 0
+  },
+  "sha256": {
+    "eval_gsm8k.jsonl": "26011d53359b40738d07d8661ca6c85dde7c0dc86714eadf856243d4931b16c8",
+    "eval_math500.jsonl": "3163432991f33b0459f1a1a6e5339e7595cc80efafa1ee54a35efb820315b8da",
+    "eval_arc_challenge.jsonl": "450bb93786e95cb85b231331f4002b1d16d68ef0bbf5172344ddf17772ad7f20",
+    "eval_logiqa.jsonl": "e79365426744c053e5a9bb4ce43401810c3c99e357fe5a75c8f5e911849fbe54"
+  }
+}

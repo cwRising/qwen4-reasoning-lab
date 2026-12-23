@@ -50,6 +50,7 @@ reasoning. A well-measured null result is still useful to anyone planning the sa
 | Rule-based verifiers (symbolic math via `math-verify`, strict multiple choice) | tested (CPU) |
 | TRL-compatible reward functions (correctness + format) | tested (CPU) |
 | Data normalisation, de-dup, **n-gram test decontamination**, stratified split | tested (CPU, synthetic rows) |
+| Official test sets from sha256-pinned upstream files (`fetch_eval_sets.py`) | **run**: GSM8K 1,319, MATH-500 500, ARC-Challenge 1,172, LogiQA 651 problems, none skipped |
 | **C++17 n-gram accelerator** | tested: equals pure Python on random data, C++ unit tests under ASan+UBSan, 6.2-6.7x faster on 1 core (synthetic text) |
 | Evaluation harness, bootstrap CI, paired comparison, exact McNemar | tested (CPU) |
 | `evaluate.py`, `sample_rft.py`, `compare_results.py` end to end | tested against a fake OpenAI-compatible server |
@@ -167,7 +168,7 @@ python scripts/compare_results.py --base results/base --tuned results/sft
 Baseline without a GPU (hosted API, a few dollars): see [docs/baseline_api.md](docs/baseline_api.md).
 
 ```bash
-python scripts/prepare_data.py --eval-only                     # the four official test sets only
+python scripts/fetch_eval_sets.py                              # the four official test sets, no Hugging Face needed
 python scripts/evaluate.py --base-url https://openrouter.ai/api/v1 --api-key-env OPENROUTER_API_KEY \
   --model qwen/qwen4-35b-a3b --reasoning-effort "" --extra-body '{"reasoning": {"effort": "high"}}' \
   --concurrency 8 --max-retries 6 --out results/baseline-api  # add --resume to retry failed requests
@@ -179,7 +180,8 @@ python scripts/results_table.py results/baseline-api           # markdown table 
 ```
 csrc/           ngram_overlap.cpp (C++17 accelerator), test_ngram_overlap.cpp (sanitizer tests), Makefile
 src/qwen4lab/   answers  verifiers  rewards  prompts  data  rft  evaluation  openai_compat  fastngram  budget
-scripts/        prepare_data  evaluate  sample_rft  train_sft  train_grpo  compare_results  results_table  bench_decontam
+scripts/        prepare_data  fetch_eval_sets  evaluate  sample_rft  train_sft  train_grpo  compare_results  results_table
+                bench_decontam
                 check_template  inspect_model            <- Gate-0 diagnostics (CPU)
                 serve_vllm_eval.sh  serve_vllm_grpo.sh  lium_setup.sh  build_native.sh
 configs/        data.yaml  sft.yaml  grpo.yaml
