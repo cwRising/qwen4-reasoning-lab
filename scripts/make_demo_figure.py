@@ -52,7 +52,7 @@ def demo_panels(seed: int = 20261224) -> list:
                 acc_start, acc_end, rng, 0.10 * abs(acc_end - acc_start) + 0.12)]
             length = [max(0.05, v) for v in synthetic_series(
                 len_start, len_end * (1.0 + 0.15 * arm_index), rng, 0.035 * len_end)]
-            panels.append((f"{name} · {arm} (demo)", [int(s) for s in STEPS], acc, length))
+            panels.append((f"{name} · {arm}", [int(s) for s in STEPS], acc, length))
     return panels
 
 

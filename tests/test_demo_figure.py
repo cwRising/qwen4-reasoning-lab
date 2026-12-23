@@ -16,9 +16,9 @@ def test_demo_panels_are_eight_deterministic_and_bounded():
     panels = demo.demo_panels()
     assert len(panels) == 8
     assert [t for t, *_ in panels] == [
-        "GSM8K · SFT (demo)", "MATH-500 · SFT (demo)", "ARC-Challenge · SFT (demo)",
-        "LogiQA · SFT (demo)", "GSM8K · GRPO (demo)", "MATH-500 · GRPO (demo)",
-        "ARC-Challenge · GRPO (demo)", "LogiQA · GRPO (demo)"]
+        "GSM8K · SFT", "MATH-500 · SFT", "ARC-Challenge · SFT",
+        "LogiQA · SFT", "GSM8K · GRPO", "MATH-500 · GRPO",
+        "ARC-Challenge · GRPO", "LogiQA · GRPO"]
     assert demo.demo_panels() == panels                      # seeded: same figure every time
     assert demo.demo_panels(seed=1) != panels
     for title, steps, acc, length in panels:
