@@ -3,6 +3,8 @@
 
     python scripts/results_table.py results/baseline-api --out results/baseline-api/RESULTS.md
 """
+from __future__ import annotations
+
 import argparse
 import json
 from pathlib import Path
@@ -12,7 +14,25 @@ def pct(x):
     return f"{100 * x:.1f}"
 
 
-def render(summary: dict, title: str = "") -> str:
+def hardware_line(env: dict) -> str:
+    """One sentence from the environment.json that scripts/gpu_baseline.sh writes."""
+    gpus = env.get("gpus") or []
+    gpu = gpus[0]["name"] if gpus else "unknown GPU"
+    pk = env.get("packages") or {}
+    parts = [f"Hardware: 1x {gpu}" + (f" (driver {gpus[0]['driver']})" if gpus and gpus[0].get("driver") else ""),
+             f"checkpoint `{env.get('model')}`",
+             f"vLLM {pk.get('vllm') or '?'}, reasoning parser `{env.get('reasoning_parser')}`, "
+             f"KV cache: {env.get('kv_cache_flags')}"]
+    secs, tps = env.get("eval_wall_seconds"), env.get("completion_tokens_per_second")
+    if secs:
+        parts.append(f"evaluation wall time {secs // 3600}h{secs % 3600 // 60:02d}m"
+                     + (f", {tps:,.0f} completion tokens/s" if tps else ""))
+    if env.get("lium_pod"):
+        parts.append(f"Lium pod `{env['lium_pod']}`")
+    return "; ".join(parts) + "."
+
+
+def render(summary: dict, title: str = "", environment: dict | None = None) -> str:
     a, prov = summary["args"], summary.get("provenance", {})
     effort = a.get("reasoning_effort") or "-"
     extra = a.get("extra_body") or ""
@@ -31,6 +51,10 @@ def render(summary: dict, title: str = "") -> str:
         + (f", extra body `{extra}`" if extra else "") + ".",
         f"Run {prov.get('started_utc', '?')} -> {prov.get('finished_utc', '?')} at commit "
         f"`{(git.get('commit') or '?')[:12]}`{' (uncommitted changes)' if git.get('dirty') else ''}.",
+    ]
+    if environment:
+        lines.append(hardware_line(environment))
+    lines += [
         "",
         "| benchmark | problems | accuracy (%) | 95% CI (%) | format ok (%) | thinking truncated (%) "
         "| hit max tokens (%) | request errors (%) | mean completion tokens |",
@@ -59,7 +83,10 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
-    table = render(json.loads((Path(a.run_dir) / "summary.json").read_text()), a.title)
+    run = Path(a.run_dir)
+    env_path = run / "environment.json"
+    env = json.loads(env_path.read_text()) if env_path.exists() else None
+    table = render(json.loads((run / "summary.json").read_text()), a.title, env)
     print(table)
     if a.out:
         Path(a.out).write_text(table + "\n")

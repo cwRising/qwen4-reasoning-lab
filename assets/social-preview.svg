@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="t d">
+  <title id="t">Qwen4 Reasoning Lab</title>
+  <desc id="d">Verifiable-reward fine-tuning of Qwen4-35B-A3B, measured with paired statistics and audited graders.</desc>
+  <defs>
+    <linearGradient id="bbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111b38"/><stop offset="1" stop-color="#04070f"/>
+    </linearGradient>
+    <linearGradient id="bink" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#38bdf8"/><stop offset="0.55" stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <radialGradient id="bglow" cx="0.78" cy="0.24" r="0.7">
+      <stop offset="0" stop-color="#34d399" stop-opacity="0.30"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bhalo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#6ee7b7" stop-opacity="0.55"/><stop offset="1" stop-color="#6ee7b7" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="bdots" width="40" height="40" patternUnits="userSpaceOnUse">
+      <circle cx="20" cy="20" r="2.2" fill="#cbd5e1" fill-opacity="0.10"/>
+    </pattern>
+    <clipPath id="bclip"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#050913"/><stop offset="0.55" stop-color="#0b1430"/><stop offset="1" stop-color="#071d26"/>
+    </linearGradient>
+    <radialGradient id="blobA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#10b981" stop-opacity="0.32"/><stop offset="1" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#0ea5e9" stop-opacity="0.26"/><stop offset="1" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="titleInk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f8fafc"/><stop offset="0.6" stop-color="#e2e8f0"/><stop offset="1" stop-color="#a7f3d0"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#94a3b8" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <clipPath id="cardclip"><rect width="1280" height="640" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#cardclip)">
+    <rect width="1280" height="640" fill="url(#card)"/>
+    <rect width="1280" height="640" fill="url(#grid)"/>
+    <circle cx="1140" cy="40" r="544" fill="url(#blobA)"/>
+    <circle cx="120" cy="620" r="448" fill="url(#blobB)"/>
+  </g>
+  <rect x="1" y="1" width="1278" height="638" rx="27" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+  <g transform="translate(64 184) scale(0.5312)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bbg)"/>
+    <g clip-path="url(#bclip)">
+      <rect x="16" y="16" width="480" height="480" fill="url(#bdots)"/>
+      <rect x="16" y="16" width="480" height="480" fill="url(#bglow)"/>
+    </g>
+    <rect x="18" y="18" width="476" height="476" rx="110" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="4"/>
+    <g stroke="#7c8aa5" stroke-opacity="0.38" stroke-width="10" stroke-linecap="round"><line x1="124" y1="270" x2="204" y2="170"/><line x1="212" y1="356" x2="302" y2="432"/><line x1="300" y1="268" x2="392" y2="348"/><line x1="204" y1="170" x2="290" y2="112"/></g>
+    <g fill="#0b1226" stroke="#7c8aa5" stroke-opacity="0.55" stroke-width="7"><circle cx="204" cy="170" r="15"/><circle cx="302" cy="432" r="15"/><circle cx="392" cy="348" r="15"/><circle cx="290" cy="112" r="15"/></g>
+    <path d="M124 270 L212 356 L300 268 L398 160" fill="none" stroke="url(#bink)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#0a1224" stroke="url(#bink)" stroke-width="11"><circle cx="124" cy="270" r="23"/><circle cx="212" cy="356" r="23"/><circle cx="300" cy="268" r="23"/></g>
+    <circle cx="398" cy="160" r="74" fill="url(#bhalo)"/>
+    <circle cx="398" cy="160" r="35" fill="url(#bink)"/>
+    <circle cx="398" cy="160" r="12" fill="#ecfeff"/></g>
+  <text x="376" y="282" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="70" font-weight="800" letter-spacing="-1.5" fill="url(#titleInk)">Qwen4 Reasoning Lab</text>
+  <text x="378" y="334" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="25" fill="#9fb0c8">Verifiable-reward fine-tuning of Qwen4-35B-A3B,</text>
+  <text x="378" y="370" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="25" fill="#9fb0c8">measured with paired statistics and audited graders.</text>
+  <rect x="378" y="404" width="225" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#7dd3fc" stroke-opacity="0.28"/><text x="490.5" y="425" text-anchor="middle" font-size="16" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="500">LoRA SFT + async GRPO</text><rect x="615" y="404" width="216" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#7dd3fc" stroke-opacity="0.28"/><text x="723.0" y="425" text-anchor="middle" font-size="16" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="500">Rule-based verifiers</text><rect x="843" y="404" width="271" height="36" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#7dd3fc" stroke-opacity="0.28"/><text x="978.5" y="425" text-anchor="middle" font-size="16" fill="#cbd5e1" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-weight="500">Paired bootstrap &amp; McNemar</text>
+  <text x="378" y="482" font-family="'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace" font-size="16" fill="#64748b">GSM8K  ·  MATH-500  ·  ARC-Challenge  ·  LogiQA   —   open code, open outputs, null results published</text>
+</svg>

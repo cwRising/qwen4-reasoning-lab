@@ -1,5 +1,8 @@
 # Gate 1a - base-model baseline through a hosted API (no GPU needed)
 
+> The main route is the GPU baseline (README, *Reproduce*: one click on a Lium GPU, or `bash scripts/gpu_baseline.sh`
+> on any GPU machine). This page is the fallback when no GPU is available.
+
 **Why this gate exists.** The first Lium credit request was declined because the repository did not yet show a
 working baseline evaluation with results. That is a reasonable bar: a baseline is the cheapest proof that the
 pipeline runs on the real model, and its numbers decide where training can help at all. Qwen4-35B-A3B is served by
@@ -30,7 +33,17 @@ for the tuned adapters; the difference between Gate 1a and Gate 1 is reported to
 python scripts/prepare_data.py --eval-only
 ```
 
-This writes `data/processed/eval_{gsm8k,math500,arc_challenge,logiqa}.jsonl` and `manifest_eval.json`. The eval files
+Or, without Hugging Face (recommended where huggingface.co is blocked or slow):
+
+```bash
+python scripts/fetch_eval_sets.py
+```
+
+It downloads the original upstream releases those datasets were built from (GitHub and AI2's S3 bucket; the ARC zip
+is ~680 MB), checks every file against a pinned sha256, and normalises them with the same code. Expected output:
+GSM8K 1,319, MATH-500 500, ARC-Challenge 1,172, LogiQA 651 problems, none skipped.
+
+Either command writes `data/processed/eval_{gsm8k,math500,arc_challenge,logiqa}.jsonl` and `manifest_eval.json`. The eval files
 are byte-identical to the ones the full `prepare_data.py` writes, so later runs score the same problems.
 Expected sizes before normalisation: GSM8K 1,319, MATH-500 500, ARC-Challenge 1,172, LogiQA 651 (rows with an
 unparseable gold label are dropped and counted). If huggingface.co is unreachable from your network, set

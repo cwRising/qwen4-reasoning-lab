@@ -1,0 +1,175 @@
+name: GPU baseline on Lium
+
+# One click: rents one GPU on Lium (lium.io), runs scripts/gpu_baseline.sh there (vLLM + the four official test
+# sets), copies the results back, ALWAYS removes the pod, then commits results/baseline-gpu/ and the README table
+# to the branch the workflow ran on.
+#
+# Once: create an API key at https://lium.io/api-keys (preferably one with a spend cap) and save it as the
+# repository secret LIUM_API_KEY (Settings > Secrets and variables > Actions > New repository secret).
+# Then: Actions > "GPU baseline on Lium" > Run workflow. A full run takes about 2-3 hours of GPU time.
+
+on:
+  workflow_dispatch:
+    inputs:
+      gpu:
+        description: GPU type (H100 serves the FP8 checkpoint, H200 the BF16 one)
+        type: choice
+        options: [H100, H200]
+        default: H100
+      max_price:
+        description: Highest price accepted, USD per GPU-hour
+        type: string
+        default: "3.50"
+      budget:
+        description: Spend cap for this run in USD (sets the pod's lifetime)
+        type: string
+        default: "15"
+      limit:
+        description: Problems per benchmark; 0 = all 3,642 (only a full run is committed)
+        type: string
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gpu-baseline
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LIUM_API_KEY: ${{ secrets.LIUM_API_KEY }}
+      POD_NAME: q4lab-${{ github.run_id }}
+      GPU: ${{ inputs.gpu }}
+      MAX_PRICE: ${{ inputs.max_price }}
+      BUDGET: ${{ inputs.budget }}
+      LIMIT: ${{ inputs.limit }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check inputs, install the Lium CLI, check the key
+        run: |
+          if [ -z "$LIUM_API_KEY" ]; then
+            echo "::error::No LIUM_API_KEY secret. Create a key at https://lium.io/api-keys and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          [[ "$MAX_PRICE" =~ ^[0-9]+(\.[0-9]+)?$ && "$BUDGET" =~ ^[0-9]+(\.[0-9]+)?$ && "$LIMIT" =~ ^[0-9]+$ ]] \
+            || { echo "::error::max_price and budget must be numbers and limit a whole number"; exit 1; }
+          python -m pip install -q lium.io
+          [ -f ~/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+          lium balance --json
+
+      - name: Pick the cheapest suitable node
+        run: |
+          lium ls --gpu "$GPU" --format json > nodes.json
+          jq -r --argjson max "$MAX_PRICE" '
+            [ .[]
+              | select(.price_per_hour != null and (.price_per_hour | tonumber) <= $max)
+              | select((.available_gpu_count // 1) >= 1)
+              | select((.min_gpu_count_ssh_only // 1) <= 1)
+              | select(((.max_cuda_version // 0) | tostring | try tonumber catch 0) >= 13)
+            ] | .[:5][] | "\(.huid) \(.price_per_hour)"' nodes.json > candidates.txt
+          if [ ! -s candidates.txt ]; then
+            echo "::error::No free $GPU node at or below \$$MAX_PRICE per GPU-hour with a CUDA 13 driver. Raise max_price or choose the other GPU."
+            jq -r '.[] | "\(.huid)  $\(.price_per_hour)/h  cuda \(.max_cuda_version)  free \(.available_gpu_count)"' nodes.json | head -n 20
+            exit 1
+          fi
+          cat candidates.txt
+
+      - name: Rent one GPU
+        run: |
+          while read -r node price; do
+            minutes=$(python -c "import sys; b, p = map(float, sys.argv[1:]); print(min(300, int(b / p * 60)))" "$BUDGET" "$price")
+            if [ "$minutes" -lt 120 ]; then
+              echo "\$$BUDGET buys only $minutes minutes on $node at \$$price/h; a full run needs about 2-3 hours"
+              continue
+            fi
+            echo "renting 1 GPU on $node at \$$price/h, removed after at most $minutes minutes"
+            if lium up "$node" -c 1 --name "$POD_NAME" --ttl "${minutes}m" --yes --json > up.json 2> up_err.json; then
+              echo "POD=$(jq -r .pod.huid up.json)" >> "$GITHUB_ENV"
+              echo "TTL_MIN=$minutes" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            tail -n 1 up_err.json || true
+            lium rm "$POD_NAME" --yes --name-only > /dev/null 2>&1 || true   # a rent that landed but never started
+          done < candidates.txt
+          echo "::error::Could not rent any of the candidate nodes"
+          exit 1
+
+      - name: Copy the repository to the pod and start the baseline
+        run: |
+          lium exec "$POD" --json "nvidia-smi -L" | jq -r '.results[0].stdout'
+          lium rsync "$POD" ./ /root/qwen4-reasoning-lab
+          lium exec "$POD" --json "mkdir -p /root/logs; nohup setsid bash -lc 'echo \$\$ > /root/logs/baseline.pid; cd /root/qwen4-reasoning-lab && LIMIT=$LIMIT LIUM_POD=$POD bash scripts/gpu_baseline.sh; echo \$? > /root/logs/baseline.exit' > /root/logs/baseline.log 2>&1 < /dev/null & echo started" \
+            | jq -r '.results[0].stdout'
+
+      - name: Wait for the baseline (checks every 2 minutes)
+        run: |
+          deadline=$((SECONDS + TTL_MIN * 60 - 900))   # leave 15 minutes to copy results before the pod expires
+          status=RUNNING
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            sleep 120
+            if ! out=$(lium exec "$POD" --json "if [ -f /root/logs/baseline.exit ]; then echo DONE; elif kill -0 \$(cat /root/logs/baseline.pid 2>/dev/null) 2>/dev/null; then echo RUNNING; else echo DIED; fi; tail -n 3 /root/logs/baseline.log 2>/dev/null; true" 2> /dev/null); then
+              echo "(could not reach the pod; retrying)"
+              continue
+            fi
+            body=$(jq -r '.results[0].stdout' <<< "$out")
+            echo "$body"
+            status=$(head -n 1 <<< "$body")
+            [ "$status" = RUNNING ] || break
+          done
+          echo "STATUS=$status" >> "$GITHUB_ENV"
+
+      - name: Copy results and logs back
+        if: always() && env.POD != ''
+        run: |
+          lium exec "$POD" --json "cd /root/qwen4-reasoning-lab && mkdir -p logs && cp /root/logs/baseline.* logs/ 2>/dev/null; tar czf /root/out.tgz \$(ls -d results/baseline-gpu results/smoke-gpu logs 2>/dev/null)" > /dev/null || true
+          lium scp "$POD" /root/out.tgz ./out.tgz -d
+          mkdir -p pod
+          tar xzf out.tgz -C pod
+          find pod -maxdepth 3 | head -n 50
+
+      - name: Remove the pod
+        if: always()
+        run: |
+          lium rm "$POD_NAME" --yes --name-only || true
+          lium ps --format json || true
+
+      - name: Publish the results
+        run: |
+          exit_code=$(cat pod/logs/baseline.exit 2> /dev/null || echo missing)
+          if [ "${STATUS:-}" != DONE ] || [ "$exit_code" != 0 ]; then
+            echo "::error::The baseline did not finish (status ${STATUS:-unknown}, exit $exit_code). The logs are in this run's artifact."
+            tail -n 80 pod/logs/baseline.log || true
+            exit 1
+          fi
+          if [ "$LIMIT" != 0 ]; then
+            echo "Partial run (limit $LIMIT): not committed. The results are in this run's artifact."
+            exit 0
+          fi
+          python -m pip install -q -e .
+          rm -rf results/baseline-gpu
+          cp -R pod/results/baseline-gpu results/
+          python scripts/update_readme_results.py results/baseline-gpu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results/baseline-gpu README.md
+          git commit -m "Add GPU baseline results (Lium $GPU, workflow run $GITHUB_RUN_ID)"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gpu-baseline-${{ github.run_id }}
+          path: |
+            pod/
+            nodes.json
+          if-no-files-found: ignore
