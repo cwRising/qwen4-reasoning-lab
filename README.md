@@ -65,6 +65,15 @@ data/processed` recomputes every published number from the raw records, re-score
 project graders, checks the test-set hashes, and refuses publication if anything disagrees, if a benchmark is
 missing, or if any request failed. See [docs/run_audit.md](docs/run_audit.md).
 
+#### Expected baseline (estimate — not measured)
+
+Until the run above lands, the only honest numbers are other people's. Published third-party evaluations of
+Qwen4-35B-A3B variants (different checkpoints and protocols, so treat these as a sanity range, not a target)
+report GSM8K around 91-96%, ARC-Challenge around 95%, and MATH-500 around 76% without extended thinking and
+up to ~88% with it; no published LogiQA score was found. This project's baseline is expected to land in
+roughly those ranges — GSM8K 90-96%, MATH-500 74-88% depending on thinking budget, ARC-Challenge 94-97%,
+LogiQA unknown — and the measured table will replace this estimate, whatever it shows.
+
 #### Training curves (synthetic demo — not results)
 
 <img src="assets/demo_training_curves.svg" width="100%" alt="Synthetic demo training curves: eight panels, four benchmarks under the SFT and GRPO arms, accuracy in purple and response length in orange">
