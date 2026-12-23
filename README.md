@@ -70,9 +70,24 @@ missing, or if any request failed. See [docs/run_audit.md](docs/run_audit.md).
 Until the run above lands, the only honest numbers are other people's. Published third-party evaluations of
 Qwen4-35B-A3B variants (different checkpoints and protocols, so treat these as a sanity range, not a target)
 report GSM8K around 91-96%, ARC-Challenge around 95%, and MATH-500 around 76% without extended thinking and
-up to ~88% with it; no published LogiQA score was found. This project's baseline is expected to land in
-roughly those ranges — GSM8K 90-96%, MATH-500 74-88% depending on thinking budget, ARC-Challenge 94-97%,
-LogiQA unknown — and the measured table will replace this estimate, whatever it shows.
+up to ~88% with it; no published LogiQA score was found.
+
+| Benchmark | Problems | Expected accuracy | 95% CI half-width at that n | Expected mean output |
+|---|---|---|---|---|
+| GSM8K | 1,319 | 90-96% | about ±1.4 points | 1.5-3K tokens |
+| MATH-500 | 500 | 74-88% (thinking budget) | about ±3.4 points | 3-7K tokens |
+| ARC-Challenge | 1,172 | 94-97% | about ±1.2 points | 0.6-1.5K tokens |
+| LogiQA | 651 | unknown (no published score) | about ±3.7 points | 1-2.6K tokens |
+
+Reading of the estimate: GSM8K and ARC-Challenge are expected near saturation, so they act mainly as
+regression guards; MATH-500 is where training has room to help, and its spread across published protocols
+is exactly why the thinking budget is fixed and reported. Format rate is expected above 95% with the boxed
+answer prompt; the truncation rate at the token cap is the main unknown and calibrates Gate 2/3 budgets.
+
+Cost of replacing this estimate with a measurement: roughly 8M output tokens for all 3,642 problems at the
+lengths above — about $1-3 on a hosted API at current Qwen4-35B-A3B prices, free but rate-limited on
+NVIDIA NIM (40 requests/minute, so at least ~1.5 hours), or one H100 pod for about 2-3 hours on Lium
+including model download and serving setup. The measured table replaces this section, whatever it shows.
 
 #### Training curves (synthetic demo — not results)
 
