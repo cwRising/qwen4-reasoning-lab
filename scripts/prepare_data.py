@@ -5,6 +5,10 @@ Outputs (data/processed/):
   train.jsonl, val.jsonl            - from official TRAIN splits, decontaminated against all test sets
   eval_<name>.jsonl                 - official test sets: gsm8k, math500, arc_challenge, logiqa
   manifest.json                     - counts, drop statistics, sha256 of every file, dataset ids
+
+--eval-only builds just the four test sets (all a baseline evaluation needs) and writes
+manifest_eval.json instead, leaving any existing train/val files and manifest.json untouched.
+If huggingface.co is unreachable from your network, set HF_ENDPOINT to a mirror before running.
 """
 import argparse
 import hashlib
@@ -19,8 +23,11 @@ from qwen4lab.data import (build_train_val, decontaminate, dedupe, norm_arc, nor
 
 def load(spec):
     from datasets import load_dataset
-    kw = {"name": spec["name"]} if "name" in spec else {}
-    return load_dataset(spec["path"], split=spec["split"], **kw)
+    kw = {k: spec[k] for k in ("name", "revision") if k in spec}
+    try:
+        return load_dataset(spec["path"], split=spec["split"], **kw)
+    except Exception as e:  # say which dataset failed; ids marked (unverified) in the config may need fixing
+        raise SystemExit(f"failed to load {spec}: {type(e).__name__}: {e}") from e
 
 
 def normalise(name, ds, fn, split):
@@ -47,6 +54,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/data.yaml")
     ap.add_argument("--out", default="data/processed")
+    ap.add_argument("--eval-only", action="store_true", help="only the official test sets (for baselines)")
     a = ap.parse_args()
     cfg = yaml.safe_load(open(a.config))
     S, out = cfg["sources"], Path(a.out)
@@ -57,6 +65,15 @@ def main():
     tests["math500"], _ = normalise("math500 test", load(S["math500_test"]), norm_math500, None)
     tests["arc_challenge"], _ = normalise("arc test", load(S["arc_test"]), norm_arc, "test")
     tests["logiqa"], _ = normalise("logiqa test", load(S["logiqa_test"]), norm_logiqa, "test")
+
+    if a.eval_only:
+        files = {f"eval_{name}.jsonl": write_jsonl(out / f"eval_{name}.jsonl", map(to_training_row, rows))
+                 for name, rows in tests.items()}
+        manifest = {"eval_only": True, "sources": {k: v for k, v in S.items() if k.endswith("_test")},
+                    "n_test": {k: len(v) for k, v in tests.items()}, "sha256": files}
+        (out / "manifest_eval.json").write_text(json.dumps(manifest, indent=2))
+        print(f"tests={manifest['n_test']}\nmanifest -> {out/'manifest_eval.json'}")
+        return
 
     print("loading + normalising train pools")
     pools = {}

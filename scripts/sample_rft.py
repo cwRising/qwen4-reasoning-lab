@@ -10,15 +10,9 @@ from pathlib import Path
 
 from qwen4lab.answers import ReasoningFormat
 from qwen4lab.evaluation import score_sample
+from qwen4lab.openai_compat import get_reasoning
 from qwen4lab.prompts import build_messages
 from qwen4lab.rft import select_rft, to_sft_row
-
-
-def get_reasoning(msg):
-    """vLLM names this field `reasoning_content` (older) or `reasoning` (newer)."""
-    extra = getattr(msg, "model_extra", None) or {}
-    return getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None) \
-        or extra.get("reasoning_content") or extra.get("reasoning") or ""
 
 
 async def sample_all(args, rows, fmt):
