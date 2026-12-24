@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 340" width="780" height="340" role="img">
+<text x="28" y="40" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" fill="#0f172a" text-anchor="start">Training data after cleaning</text>
+<text x="28" y="62" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">Light: original official rows. Dark: rows kept. (-n) = rows removed.</text>
+<text x="28" y="122" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start">GSM8K</text>
+<rect x="190" y="104" width="438.416" height="28" rx="6" fill="#e2e8f0"/>
+<rect x="190" y="104" width="438.1813333333333" height="28" rx="6" fill="#0891b2"/>
+<text x="640.4159999999999" y="123" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">7,469 (-4)</text>
+<text x="28" y="172" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start">MATH</text>
+<rect x="190" y="154" width="440.0" height="28" rx="6" fill="#e2e8f0"/>
+<rect x="190" y="154" width="429.20533333333333" height="28" rx="6" fill="#0891b2"/>
+<text x="642.0" y="173" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">7,316 (-184)</text>
+<text x="28" y="222" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start">ARC-Challenge</text>
+<rect x="190" y="204" width="65.648" height="28" rx="6" fill="#e2e8f0"/>
+<rect x="190" y="204" width="65.06133333333334" height="28" rx="6" fill="#0891b2"/>
+<text x="267.648" y="223" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">1,109 (-10)</text>
+<text x="28" y="272" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#0f172a" text-anchor="start">LogiQA</text>
+<rect x="190" y="254" width="432.7253333333333" height="28" rx="6" fill="#e2e8f0"/>
+<rect x="190" y="254" width="429.85066666666665" height="28" rx="6" fill="#0891b2"/>
+<text x="634.7253333333333" y="273" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">7,327 (-49)</text>
+<text x="28" y="318" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">From what remains: 9,000 training and 1,000 validation problems</text>
+</svg>

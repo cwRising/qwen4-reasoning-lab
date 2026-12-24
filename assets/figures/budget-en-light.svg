@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 250" width="780" height="250" role="img">
+<text x="28" y="40" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="700" fill="#0f172a" text-anchor="start">H200 GPU hours by stage (97 h total)</text>
+<text x="28" y="62" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">Full training and comparison budget after the baseline</text>
+<rect x="28" y="120" width="156.7422680412371" height="56" rx="0" fill="#0891b2"/>
+<text x="106.37113402061856" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">21 h · 22%</text>
+<text x="106.37113402061856" y="108" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="middle">Sampling &amp; SFT</text>
+<rect x="184.7422680412371" y="120" width="313.4845360824742" height="56" rx="0" fill="#059669"/>
+<text x="341.4845360824742" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">42 h · 43%</text>
+<text x="341.4845360824742" y="108" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="middle">Async GRPO</text>
+<rect x="498.2268041237113" y="120" width="111.95876288659794" height="56" rx="0" fill="#6366f1"/>
+<text x="554.2061855670103" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">15 h · 15%</text>
+<text x="554.2061855670103" y="108" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="middle">Comparison</text>
+<rect x="610.1855670103092" y="120" width="141.81443298969072" height="56" rx="0" fill="#94a3b8"/>
+<text x="681.0927835051546" y="154" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#ffffff" text-anchor="middle">19 h · 20%</text>
+<text x="681.0927835051546" y="108" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="middle">Reserve 25%</text>
+<text x="28" y="220" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#64748b" text-anchor="start">About $362–$559 at Lium prices. Stop spending if any stage fails its check.</text>
+</svg>

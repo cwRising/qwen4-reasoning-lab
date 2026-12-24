@@ -49,8 +49,8 @@ Every answer can also be browsed problem by problem on Hugging Face: [qwen4-reas
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/ci-dark.svg">
-  <img src="assets/figures/ci-light.svg" width="100%" alt="Accuracy on the first 50 problems of each benchmark, thinking and direct answers, with 95% confidence intervals. Intervals overlap on most benchmarks; on LogiQA thinking is higher, but the two intervals still overlap.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/ci-en-dark.svg">
+  <img src="assets/figures/ci-en-light.svg" width="100%" alt="Accuracy on the first 50 problems of each benchmark, thinking and direct answers, with 95% confidence intervals. Intervals overlap on most benchmarks; on LogiQA thinking is higher, but the two intervals still overlap.">
 </picture>
 </p>
 
@@ -100,8 +100,8 @@ A training row is removed if it duplicates a test problem or shares 13 consecuti
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/cleaning-dark.svg">
-  <img src="assets/figures/cleaning-light.svg" width="100%" alt="Training rows before and after cleaning for four official training sets. GSM8K loses 4 rows, MATH 184, ARC-Challenge 10, and LogiQA 49.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/cleaning-en-dark.svg">
+  <img src="assets/figures/cleaning-en-light.svg" width="100%" alt="Training rows before and after cleaning for four official training sets. GSM8K loses 4 rows, MATH 184, ARC-Challenge 10, and LogiQA 49.">
 </picture>
 </p>
 
@@ -176,8 +176,8 @@ The full GRPO training loop has run on GitHub's free machines: TRL's async train
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/decision-dark.svg">
-  <img src="assets/figures/decision-light.svg" width="100%" alt="Decision rule. If thinking beats direct answers by at least 3 points at baseline, train direct answers to catch up. If the gap is smaller and thinking still has room to improve, train thinking mode. If accuracy has no room left, change the target to length: the same accuracy with fewer tokens.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/decision-en-dark.svg">
+  <img src="assets/figures/decision-en-light.svg" width="100%" alt="Decision rule. If thinking beats direct answers by at least 3 points at baseline, train direct answers to catch up. If the gap is smaller and thinking still has room to improve, train thinking mode. If accuracy has no room left, change the target to length: the same accuracy with fewer tokens.">
 </picture>
 </p>
 
@@ -241,8 +241,8 @@ After the baseline, roughly **97 H200 GPU hours** are needed (about \$362 to \$5
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/budget-dark.svg">
-  <img src="assets/figures/budget-light.svg" width="100%" alt="H200 GPU-hour allocation, 97 hours in total: sampling and SFT 21 hours, async GRPO 42 hours, comparison 15 hours, reserve 19 hours.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/budget-en-dark.svg">
+  <img src="assets/figures/budget-en-light.svg" width="100%" alt="H200 GPU-hour allocation, 97 hours in total: sampling and SFT 21 hours, async GRPO 42 hours, comparison 15 hours, reserve 19 hours.">
 </picture>
 </p>
 
