@@ -9,7 +9,7 @@
    "revision": "740312add88f781978c0658806c59bc2815b9866"
   },
   "math_train": {
-   "path": "DigitalLearningGmbH/MATH-lighteval",
+   "path": "SevenAIGmbH/MATH-lighteval",
    "split": "train",
    "revision": "0530c78699ea5e8eb5530600900e1f328b48acad"
   },

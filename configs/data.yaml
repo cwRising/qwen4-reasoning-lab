@@ -4,7 +4,7 @@ seed: 3407
 
 sources:
   gsm8k_train:   {path: openai/gsm8k, name: main, split: train, revision: 740312add88f781978c0658806c59bc2815b9866}              # 7,473 rows
-  math_train:    {path: DigitalLearningGmbH/MATH-lighteval, split: train, revision: 0530c78699ea5e8eb5530600900e1f328b48acad}   # 7,500 rows
+  math_train:    {path: SevenAIGmbH/MATH-lighteval, split: train, revision: 0530c78699ea5e8eb5530600900e1f328b48acad}   # 7,500 rows
   arc_train:     {path: allenai/ai2_arc, name: ARC-Challenge, split: train, revision: 210d026faf9955653af8916fad021475a3f00453}  # 1,119 rows
   # LogiQA comes from its original repository: the Hugging Face copy (lucasmccabe/logiqa) is a loading script, which
   # datasets >= 4 refuses to run. Neither copy states a license; the rows are used locally and never redistributed.

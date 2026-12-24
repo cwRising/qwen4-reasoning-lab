@@ -1,10 +1,11 @@
 import math
 import random
+from pathlib import Path
 
 import pytest
 
 from qwen4lab.evaluation import accuracy_ci, mcnemar_exact, paired_compare, sign_flip_p
-from qwen4lab.stats import detectable_gain, holm, mcnemar_power, wilson_interval
+from qwen4lab.stats import detectable_gain, holm, mcnemar_power, resolution_table, wilson_interval
 
 
 def test_wilson_interval_known_values_and_edges():
@@ -75,3 +76,7 @@ def test_sign_flip_equals_mcnemar_for_single_samples():
     diffs = [1.0] * 14 + [-1.0] * 4 + [0.0] * 50
     assert sign_flip_p(diffs) == pytest.approx(mcnemar_exact(4, 14), abs=0.01)
     assert sign_flip_p([0.0, 0.0]) == 1.0
+
+
+def test_the_documented_resolution_table_is_the_computed_one():
+    assert resolution_table() in (Path(__file__).resolve().parents[1] / "docs" / "statistics.md").read_text()
