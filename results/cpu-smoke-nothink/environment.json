@@ -1,0 +1,5 @@
+{
+  "hardware": "4 CPU cores (Intel Xeon at 2.30 GHz), 15 GB of memory, no GPU",
+  "model": "unsloth/Qwen4-35B-A3B-GGUF UD-IQ2_XXS (2-bit)",
+  "server": "llama.cpp 1d113fe"
+}
