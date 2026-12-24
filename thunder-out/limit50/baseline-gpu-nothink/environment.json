@@ -1,0 +1,30 @@
+{
+  "gpus": [
+    {
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": "81920",
+      "driver": "610.43.02"
+    }
+  ],
+  "gpu_count_visible": 1,
+  "gpu_used": "CUDA_VISIBLE_DEVICES=0",
+  "tensor_parallel": 1,
+  "platform": "Thunder Compute, gpu=A100XL",
+  "cuda_driver_version": null,
+  "model": "Qwen/Qwen4-35B-A3B-FP8",
+  "reasoning_parser": "qwen4",
+  "kv_cache_flags": "vLLM default (model dtype)",
+  "max_model_len": 32768,
+  "serve_command": "CUDA_VISIBLE_DEVICES=0 vllm serve Qwen/Qwen4-35B-A3B-FP8 --host 0.0.0.0 --port 8000 --trust-remote-code --max-model-len 32768 --reasoning-parser qwen4",
+  "packages": {
+    "vllm": "0.1.dev26393+gf247de72b",
+    "torch": "2.14.0+cu132",
+    "transformers": "5.24.1",
+    "openai": "3.76.1",
+    "math-verify": "0.9.0"
+  },
+  "eval_wall_seconds": 148,
+  "completion_tokens_total": 97714,
+  "completion_tokens_per_second": 660.2,
+  "lium_pod": null
+}
