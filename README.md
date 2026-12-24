@@ -8,6 +8,7 @@
 [![test-set overlap](https://img.shields.io/badge/test--set%20overlap-206%20rows%20removed-2ea44f)](results/data-audit/summary.json)
 [![model](https://img.shields.io/badge/model-Qwen4--35B--A3B-7c3aed)](https://huggingface.co/Qwen/Qwen4-35B-A3B)
 [![license](https://img.shields.io/badge/license-Apache--2.0-0969da)](LICENSE)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-model%20%26%20evals-ffcc4d)](https://huggingface.co/collections/fuchang33/qwen4-reasoning-lab-6b2ce522b6c4721f06d46955)
 
 **[Results](#results)** &nbsp;·&nbsp; **[Checks](#checked-before-any-training)** &nbsp;·&nbsp; **[Method](#method)** &nbsp;·&nbsp; **[Reproduce](#reproduce)** &nbsp;·&nbsp; **[Plan and budget](#plan-and-budget)** &nbsp;·&nbsp; **[Limitations](#limitations)**
 
@@ -34,6 +35,8 @@ noise. Here each of the three is measured first.
 <!-- status:end -->
 
 ## Results
+
+Every answer can also be browsed on Hugging Face: [qwen4-reasoning-lab-evals](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals).
 
 <!-- results:start -->
 ### Baseline on the first 50 problems of each benchmark

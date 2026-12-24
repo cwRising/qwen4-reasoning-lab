@@ -8,6 +8,7 @@
 [![test-set overlap](https://img.shields.io/badge/test--set%20overlap-206%20rows%20removed-2ea44f)](results/data-audit/summary.json)
 [![model](https://img.shields.io/badge/model-Qwen4--35B--A3B-7c3aed)](https://huggingface.co/Qwen/Qwen4-35B-A3B)
 [![license](https://img.shields.io/badge/license-Apache--2.0-0969da)](LICENSE)
+[![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-model%20%26%20evals-ffcc4d)](https://huggingface.co/collections/fuchang33/qwen4-reasoning-lab-6b2ce522b6c4721f06d46955)
 
 **[结果](#结果)** &nbsp;·&nbsp; **[训练前的检查](#训练前的检查)** &nbsp;·&nbsp; **[方法](#方法)** &nbsp;·&nbsp; **[复现](#复现)** &nbsp;·&nbsp; **[计划与预算](#计划与预算)** &nbsp;·&nbsp; **[局限](#局限)**
 
@@ -29,6 +30,8 @@
 > 下一步是全部 3,642 题，[一键即可运行](#复现)。Qwen4 还没有开始训练。
 
 ## 结果
+
+所有回答也可以在 Hugging Face 上逐题浏览：[qwen4-reasoning-lab-evals](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals)。
 
 ### 每套测试集前 50 题的基线
 
