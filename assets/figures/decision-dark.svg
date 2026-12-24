@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 380" width="780" height="380" role="img">
+<defs><marker id="ah" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#94a3b8"/></marker></defs>
+<rect x="240" y="22" width="300" height="56" rx="14" fill="none" stroke="#22d3ee" stroke-width="2"/>
+<text x="390" y="56" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#e2e8f0" text-anchor="middle">原版模型基线：思考 vs 直接回答</text>
+<path d="M390,78 V128 H140 V182" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ah)"/>
+<path d="M390,78 V182" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ah)"/>
+<path d="M390,78 V128 H640 V182" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ah)"/>
+<rect x="25" y="190" width="230" height="172" rx="14" fill="#0f1a33" stroke="#1e3a5f" stroke-width="1.2"/>
+<rect x="41" y="190" width="198" height="5" rx="2.5" fill="#22d3ee"/>
+<text x="41" y="228" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#22d3ee" text-anchor="start">差距 ≥ 3 个百分点</text>
+<text x="41" y="274" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">训练直接回答，</text>
+<text x="41" y="298" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">追上思考模式</text>
+<rect x="275" y="190" width="230" height="172" rx="14" fill="#0f1a33" stroke="#1e3a5f" stroke-width="1.2"/>
+<rect x="291" y="190" width="198" height="5" rx="2.5" fill="#34d399"/>
+<text x="291" y="228" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#34d399" text-anchor="start">差距更小，思考仍可提升</text>
+<text x="291" y="274" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">训练思考模式</text>
+<rect x="525" y="190" width="230" height="172" rx="14" fill="#0f1a33" stroke="#1e3a5f" stroke-width="1.2"/>
+<rect x="541" y="190" width="198" height="5" rx="2.5" fill="#a5b4fc"/>
+<text x="541" y="228" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#a5b4fc" text-anchor="start">准确率已无提升空间</text>
+<text x="541" y="274" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">目标改为长度：</text>
+<text x="541" y="298" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">用更少 token 答对同样多的题</text>
+</svg>
