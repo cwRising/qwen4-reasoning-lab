@@ -186,3 +186,18 @@ def test_results_table(api, tmp_path):
     assert "upstream provider(s): FakeCloud" in table
     assert "Partial run" in table
     assert KEY not in table
+
+
+def test_sampling_follows_the_mode_unless_given(api, tmp_path):
+    write_sets(tmp_path / "data", n=2)
+    want = {"high": (1.0, 0.95, 20, None), "off": (0.7, 0.8, 20, 1.5)}           # Qwen4's model card, by mode
+    for effort, expected in want.items():
+        api.requests.clear()
+        assert run_eval_script(api, tmp_path / "data", tmp_path / effort, "--reasoning-effort", effort).returncode == 0
+        b = api.requests[0]["body"]
+        assert (b["temperature"], b["top_p"], b["top_k"], b.get("presence_penalty")) == expected
+        args = json.loads((tmp_path / effort / "summary.json").read_text())["args"]
+        assert (args["temperature"], args["top_p"], args["top_k"]) == expected[:3]                  # recorded as used
+    api.requests.clear()
+    assert run_eval_script(api, tmp_path / "data", tmp_path / "x", "--temperature", "0", "--top-k", "0").returncode == 0
+    assert api.requests[0]["body"]["temperature"] == 0 and "top_k" not in api.requests[0]["body"]

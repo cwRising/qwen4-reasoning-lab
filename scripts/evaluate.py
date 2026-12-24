@@ -24,16 +24,25 @@ from qwen4lab.evaluation import is_request_error, run_eval, summarize
 from qwen4lab.openai_compat import choice_error, get_reasoning, response_provider
 
 
+# What Qwen's model card recommends for Qwen4, by mode. A flag given on the command line wins.
+SAMPLING = {"thinking": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 0.0},
+            "off": {"temperature": 0.7, "top_p": 0.80, "top_k": 20, "presence_penalty": 1.5}}
+
+
 def make_chat_fn(base_url, api_key, model, effort, temperature, top_p, max_tokens,
-                 extra_body=None, max_retries=2, timeout=3600):
+                 extra_body=None, max_retries=2, timeout=3600, top_k=0, presence_penalty=0.0):
     from openai import AsyncOpenAI
     client = AsyncOpenAI(base_url=base_url, api_key=api_key, timeout=timeout, max_retries=max_retries)
 
     async def chat(messages):
         kw = dict(model=model, messages=messages, temperature=temperature, top_p=top_p, max_tokens=max_tokens)
-        body = {}
+        if presence_penalty:
+            kw["presence_penalty"] = presence_penalty
+        body = {"top_k": top_k} if top_k else {}
         if effort:  # per the official Qwen4 recipe: chat_template_kwargs.reasoning_effort
             body["chat_template_kwargs"] = {"reasoning_effort": effort}
+            if effort == "off":  # the same switch again, for reasoning parsers that only know Qwen3's name for it
+                body["chat_template_kwargs"]["enable_thinking"] = False
         body.update(extra_body or {})  # e.g. OpenRouter's {"reasoning": ..., "provider": ...}
         if body:
             kw["extra_body"] = body
@@ -147,8 +156,8 @@ def main():
                          "own knob through --extra-body instead")
     ap.add_argument("--extra-body", default="",
                     help='JSON object merged into the request body, e.g. \'{"reasoning": {"effort": "high"}}\'')
-    ap.add_argument("--temperature", type=float, default=0.6)
-    ap.add_argument("--top-p", type=float, default=0.95)
+    for flag, kind in (("--temperature", float), ("--top-p", float), ("--top-k", int), ("--presence-penalty", float)):
+        ap.add_argument(flag, type=kind, default=None, help="default: Qwen's recommendation for the mode (SAMPLING)")
     ap.add_argument("--max-tokens", type=int, default=16384)
     ap.add_argument("--n-samples", type=int, default=1)
     ap.add_argument("--concurrency", type=int, default=64)
@@ -163,11 +172,14 @@ def main():
     ap.add_argument("--think-close", default="</think>")
     ap.add_argument("--out", required=True, help="output dir, e.g. results/base")
     a = ap.parse_args()
+    for name, value in SAMPLING["off" if a.reasoning_effort == "off" else "thinking"].items():
+        if getattr(a, name) is None:
+            setattr(a, name, value)
     for name in ("n_samples", "concurrency"):  # fail before touching outputs
         if getattr(a, name) < 1:
             ap.error(f"--{name.replace('_', '-')} must be a positive int, got {getattr(a, name)!r}")
-    if a.max_retries < 0 or a.limit < 0:
-        ap.error("--max-retries and --limit must be non-negative")
+    if a.max_retries < 0 or a.limit < 0 or a.top_k < 0:
+        ap.error("--max-retries, --limit and --top-k must be non-negative")
     try:
         extra_body = json.loads(a.extra_body) if a.extra_body else {}
     except json.JSONDecodeError as e:
@@ -177,7 +189,7 @@ def main():
 
     fmt = ReasoningFormat(a.think_open, a.think_close)
     chat = make_chat_fn(a.base_url, resolve_api_key(a), a.model, a.reasoning_effort, a.temperature, a.top_p,
-                        a.max_tokens, extra_body, a.max_retries, a.timeout)
+                        a.max_tokens, extra_body, a.max_retries, a.timeout, a.top_k, a.presence_penalty)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     summary = {"args": public_args(a), "sets": {},

@@ -1,36 +1,58 @@
 #!/usr/bin/env python3
-"""Paired base-vs-tuned comparison with bootstrap CI and exact McNemar test -> markdown table."""
+"""Paired base-vs-tuned comparison -> markdown table.
+
+Primary result: all problems pooled. Then one row per benchmark, with p-values Holm-adjusted over the benchmarks, so
+looking at four of them does not quadruple the chance of a lucky "improvement" (docs/statistics.md)."""
 import argparse
 import json
 from pathlib import Path
 
 from qwen4lab.evaluation import paired_compare
+from qwen4lab.stats import holm
+
+SETS = ["gsm8k", "math500", "arc_challenge", "logiqa"]
 
 
 def load(p):
-    return [json.loads(l) for l in open(p, encoding="utf-8")]
+    return [json.loads(line) for line in open(p, encoding="utf-8")]
+
+
+def row(name, r, p_text):
+    lo, hi = r["diff_ci95"]
+    return (f"| {name} | {r['n_problems']} | {100*r['base_accuracy']:.1f} | {100*r['tuned_accuracy']:.1f} | "
+            f"{100*r['diff']:+.1f} | [{100*lo:+.1f}, {100*hi:+.1f}] | {p_text} |")
+
+
+def compare(base: Path, tuned: Path, sets=SETS) -> str:
+    results, pooled = {}, ([], [])
+    for s in sets:
+        files = [d / f"samples_{s}.jsonl" for d in (base, tuned)]
+        if all(f.exists() for f in files):
+            runs = [load(f) for f in files]
+            results[s] = paired_compare(*runs)
+            for side, run in zip(pooled, runs):
+                side += run
+    adjusted = dict(zip(results, holm([r["p"] for r in results.values()])))
+    lines = ["| benchmark | n | base | tuned | diff (pts) | 95% CI (pts) | p |", "|---|---|---|---|---|---|---|"]
+    if results:
+        r = paired_compare(*pooled)
+        lines.append(row("**all (primary)**", r, f"{r['p']:.3f}"))
+    for s in sets:
+        lines.append(row(s, results[s], f"{adjusted[s]:.3f} (Holm)") if s in results
+                     else f"| {s} | - | missing | missing | - | - | - |")
+    if results:
+        lines += ["", f"Test: {r['test']}, paired by problem; CI: bootstrap over problems."]
+    return "\n".join(lines)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True, help="dir written by evaluate.py for the base model")
     ap.add_argument("--tuned", required=True)
-    ap.add_argument("--sets", nargs="+", default=["gsm8k", "math500", "arc_challenge", "logiqa"])
+    ap.add_argument("--sets", nargs="+", default=SETS)
     ap.add_argument("--out", default="")
     a = ap.parse_args()
-
-    lines = ["| benchmark | n | base | tuned | diff (pts) | 95% CI (pts) | McNemar p |",
-             "|---|---|---|---|---|---|---|"]
-    for s in a.sets:
-        bp, tp = Path(a.base) / f"samples_{s}.jsonl", Path(a.tuned) / f"samples_{s}.jsonl"
-        if not (bp.exists() and tp.exists()):
-            lines.append(f"| {s} | - | missing | missing | - | - | - |")
-            continue
-        r = paired_compare(load(bp), load(tp))
-        lo, hi = r["diff_ci95"]
-        lines.append(f"| {s} | {r['n_problems']} | {100*r['base_accuracy']:.1f} | {100*r['tuned_accuracy']:.1f} | "
-                     f"{100*r['diff']:+.1f} | [{100*lo:+.1f}, {100*hi:+.1f}] | {r['mcnemar_p']:.3f} |")
-    table = "\n".join(lines)
+    table = compare(Path(a.base), Path(a.tuned), a.sets)
     print(table)
     if a.out:
         Path(a.out).write_text(table + "\n")

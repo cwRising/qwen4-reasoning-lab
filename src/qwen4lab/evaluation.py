@@ -5,11 +5,12 @@ import asyncio
 import math
 from collections import defaultdict
 from numbers import Real
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Iterable
 
 import numpy as np
 
 from .answers import DEFAULT_FMT, ReasoningFormat, split_reasoning
+from .stats import wilson_interval
 from .verifiers import format_ok, verify
 
 # chat_fn(messages) -> {"content": str, "finish_reason": str, "completion_tokens": int}
@@ -117,11 +118,20 @@ def bootstrap_ci(values, n_boot: int = 2000, seed: int = 0, alpha: float = 0.05)
     return float(np.quantile(means, alpha / 2)), float(np.quantile(means, 1 - alpha / 2))
 
 
+def accuracy_ci(per_problem: Iterable[float]) -> tuple[float, float]:
+    """95% interval for a benchmark's accuracy: Wilson when every problem is simply right or wrong (one sample each),
+    otherwise a bootstrap over problems, because repeated samples of one problem are not independent."""
+    v = list(per_problem)
+    if v and all(x in (0.0, 1.0) for x in v):
+        return wilson_interval(sum(v), len(v))
+    return bootstrap_ci(v)
+
+
 def summarize(records: list[dict]) -> dict:
     if not records:
         return {"n_problems": 0}
     per_prob = per_problem_accuracy(records)
-    lo, hi = bootstrap_ci(per_prob.values())
+    lo, hi = accuracy_ci(per_prob.values())
     by_cat: dict[str, list[float]] = defaultdict(list)
     cat_of = {r["id"]: r["category"] for r in records}
     for pid, a in per_prob.items():
@@ -154,8 +164,24 @@ def mcnemar_exact(b: int, c: int) -> float:
     return min(1.0, 2 * tail)
 
 
+def sign_flip_p(diffs, n_draws: int = 20000, seed: int = 0) -> float:
+    """Two-sided paired permutation test: if the models were interchangeable, each problem's difference could as well
+    have had the opposite sign. For one sample per problem this is what the exact McNemar test computes exactly."""
+    d = np.asarray([x for x in diffs if x != 0], dtype=float)
+    if d.size == 0:
+        return 1.0
+    rng, observed, hits = np.random.default_rng(seed), abs(d.sum()), 0
+    for start in range(0, n_draws, 2000):
+        signs = rng.integers(0, 2, size=(min(2000, n_draws - start), d.size)) * 2 - 1
+        hits += int((np.abs(signs @ d) >= observed - 1e-9).sum())
+    return (hits + 1) / (n_draws + 1)
+
+
 def paired_compare(base: list[dict], tuned: list[dict], n_boot: int = 5000, seed: int = 0) -> dict:
-    """Paired comparison on the problems both runs answered (per-problem mean correctness)."""
+    """Paired comparison on the problems both runs answered (per-problem mean correctness).
+
+    p: exact McNemar for one sample per problem; with several samples, a sign-flip permutation test on the per-problem
+    differences, which uses their size and not just their direction."""
     a, b = per_problem_accuracy(base), per_problem_accuracy(tuned)
     ids = sorted(set(a) & set(b))
     if not ids:
@@ -164,7 +190,10 @@ def paired_compare(base: list[dict], tuned: list[dict], n_boot: int = 5000, seed
     lo, hi = bootstrap_ci(da, n_boot=n_boot, seed=seed)
     only_base = sum(1 for i in ids if a[i] > b[i])
     only_tuned = sum(1 for i in ids if b[i] > a[i])
+    one_sample = all(float(x) in (-1.0, 0.0, 1.0) for x in da)
+    p = mcnemar_exact(only_base, only_tuned) if one_sample else sign_flip_p(da, seed=seed)
     return {
+        "p": p, "test": "exact McNemar" if one_sample else "sign-flip permutation",
         "n_problems": len(ids),
         "base_accuracy": float(np.mean([a[i] for i in ids])),
         "tuned_accuracy": float(np.mean([b[i] for i in ids])),

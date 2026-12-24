@@ -14,6 +14,10 @@ def pct(x):
     return f"{100 * x:.1f}"
 
 
+def top_k(args: dict) -> str:
+    return f", top-k {args['top_k']}" if args.get("top_k") else ""
+
+
 def hardware_line(env: dict) -> str:
     """One sentence from the environment.json that scripts/gpu_baseline.sh writes."""
     gpus = env.get("gpus") or []
@@ -46,7 +50,7 @@ def render(summary: dict, title: str = "", environment: dict | None = None) -> s
         f"Model `{a['model']}` via `{a['base_url']}`"
         + (f" (served model: {', '.join(f'`{m}`' for m in served)})" if served else "")
         + (f"; upstream provider(s): {', '.join(providers)}" if providers else "") + ".",
-        f"Sampling: temperature {a['temperature']}, top-p {a['top_p']}, max {a['max_tokens']} completion tokens, "
+        f"Sampling: temperature {a['temperature']}, top-p {a['top_p']}{top_k(a)}, max {a['max_tokens']} completion tokens, "
         f"{a['n_samples']} sample(s) per problem, reasoning effort `{effort}`"
         + (f", extra body `{extra}`" if extra else "") + ".",
         f"Run {prov.get('started_utc', '?')} -> {prov.get('finished_utc', '?')} at commit "
