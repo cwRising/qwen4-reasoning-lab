@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: If you use this code or its results, please cite it.
+type: software
+title: "Qwen4 Reasoning Lab: verifiable-reward fine-tuning of Qwen4-35B-A3B with paired statistics"
+authors:
+  - name: cwRising
+url: "https://github.com/cwRising/qwen4-reasoning-lab"
+license: Apache-2.0

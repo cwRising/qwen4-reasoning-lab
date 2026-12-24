@@ -1,7 +1,7 @@
-"""scripts/make_demo_figure.py: the synthetic training-curves figure in the README.
+"""scripts/make_demo_figure.py: the synthetic preview of the training curves.
 
-The point of these tests is honesty as much as shape: the figure must stay labelled synthetic
-in the image and in the README, so invented curves can never be mistaken for training results.
+The point of these tests is honesty as much as shape: the figure must stay labelled synthetic in the image and on every
+page that shows it, so invented curves can never be mistaken for training results.
 """
 import subprocess
 import sys
@@ -42,10 +42,12 @@ def test_cli_writes_a_labelled_svg(tmp_path):
         assert svg.count(name) >= 2                          # SFT and GRPO panels
 
 
-def test_the_committed_figure_and_readme_stay_labelled_synthetic():
+def test_the_committed_figure_and_every_page_that_shows_it_say_synthetic():
     svg = (ROOT / "assets/demo_training_curves.svg").read_text(encoding="utf-8")
     assert "SYNTHETIC DEMO DATA" in svg
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "assets/demo_training_curves.svg" in readme
-    assert "synthetic demo — not results" in readme
-    assert "invented data" in readme
+    pages = [p for p in (ROOT / "README.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "results").rglob("*.md"))
+             if "demo_training_curves" in p.read_text(encoding="utf-8")]
+    assert pages
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        assert "synthetic" in text and "invented data" in text, page

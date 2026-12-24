@@ -25,23 +25,26 @@ def load(run: Path) -> dict[str, list[dict]]:
             if (run / f"samples_{s}.jsonl").exists()}
 
 
-def spread(xs: list[float], gap: float) -> list[int]:
-    """Vertical slot of each dot, 0, 1, -1, 2, ...: the nearest slot to the middle where it touches no earlier dot."""
-    placed: list[tuple[float, int]] = []
+def spread(xs: list[float], gaps: list[float]) -> list[int]:
+    """Vertical slot of each mark, 0, 1, -1, 2, ...: the nearest slot to the middle where no earlier mark is closer than
+    the larger gap of the two."""
+    placed: list[tuple[float, float, int]] = []
     out = [0] * len(xs)
     for i in sorted(range(len(xs)), key=lambda i: xs[i]):
-        slot = next(s for s in (0, 1, -1, 2, -2, 3, -3, 4, -4) if all(s != t or abs(xs[i] - x) >= gap for x, t in placed)
-                    or s == -4)
-        placed.append((xs[i], slot))
+        slot = next(s for s in (0, 1, -1, 2, -2, 3, -3, 4, -4)
+                    if s == -4 or all(s != t or abs(xs[i] - x) >= max(gaps[i], g) for x, g, t in placed))
+        placed.append((xs[i], gaps[i], slot))
         out[i] = slot
     return out
 
 
 def draw_answers(runs: dict[str, dict[str, list[dict]]], c: dict, path: Path, plt) -> None:
-    fig, ax = plt.subplots(figsize=(9.2, 4.9))
-    fig.subplots_adjust(left=0.235, right=0.785, top=0.79, bottom=0.115)
+    sets = [s for s in NAMES if any(s in run for run in runs.values())]
+    height = 1.55 + 0.84 * len(sets)
+    fig, ax = plt.subplots(figsize=(9.2, height))
+    fig.subplots_adjust(left=0.235, right=0.785, top=1 - 1.03 / height, bottom=0.56 / height)
     y, ticks = 0.0, []
-    for s, name in NAMES.items():
+    for s, name in ((s, NAMES[s]) for s in sets):
         ax.text(-0.394, y + 0.5, name, transform=ax.get_yaxis_transform(), color=c["text"], weight="bold", va="center")
         for mode, _ in MODES:
             recs = runs[mode].get(s, [])
@@ -49,7 +52,8 @@ def draw_answers(runs: dict[str, dict[str, list[dict]]], c: dict, path: Path, pl
             ax.axhline(y, color=c["grid"], lw=1, zorder=0)
             if recs:
                 xs = [math.log10(max(1, r["completion_tokens"])) for r in recs]
-                for x, slot, r in zip(xs, spread(xs, 0.042), recs):
+                gaps = [0.042 if r["correct"] else 0.086 for r in recs]   # a cross must not hide a dot
+                for x, slot, r in zip(xs, spread(xs, gaps), recs):
                     style = dict(marker="o", s=52, color=c["blue"], edgecolors=c["bg"], linewidths=1) if r["correct"] \
                         else dict(marker="X", s=74, color=c["orange"], edgecolors=c["bg"], linewidths=1)
                     ax.scatter(10 ** x, y + slot * 0.17, zorder=3, clip_on=False, **style)
@@ -69,10 +73,11 @@ def draw_answers(runs: dict[str, dict[str, list[dict]]], c: dict, path: Path, pl
     ax.minorticks_off()
     ax.grid(axis="x", color=c["grid"], lw=0.8)
     ax.set_axisbelow(True)
-    title(fig, c, "One mark per answer", "Qwen4-35B-A3B, 2-bit build on a 4-core CPU. A pipeline check, not the baseline.")
+    title(fig, c, "One mark per answer", "Qwen4-35B-A3B, 2-bit build on a 4-core CPU. A pipeline check, not the baseline.",
+          top=1 - 0.27 / height, below=1 - 0.54 / height)
     ax.scatter([], [], marker="o", s=52, color=c["blue"], label="right")
     ax.scatter([], [], marker="X", s=74, color=c["orange"], label="wrong")
-    fig.legend(loc="center right", bbox_to_anchor=(0.985, 0.957), ncols=2, frameon=False, labelcolor=c["text"],
+    fig.legend(loc="center right", bbox_to_anchor=(0.985, 1 - 0.21 / height), ncols=2, frameon=False, labelcolor=c["text"],
                handletextpad=0.1, columnspacing=1.0)
     save(fig, [ax], path)
     plt.close(fig)

@@ -104,7 +104,7 @@ def status(run_dir: Path, both_modes: bool) -> str:
     started = (summary.get("provenance") or {}).get("started_utc", "")[:10]
     return ("> [!NOTE]\n> **Status.** The untouched model is scored on " + scope(summary) + (", thinking and direct" if both_modes else "")
             + (f", on one {gpus[0]['name']}" if gpus else "") + (f" ({started})" if started else "")
-            + ". Nothing has been trained yet.")
+            + ". Qwen4 has not been trained yet.")
 
 
 def inject(readme: str, new_block: str, markers: tuple[str, str] = (START, END)) -> str:
