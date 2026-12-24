@@ -1,7 +1,7 @@
 import pytest
 
 from qwen4lab.data import make_example
-from qwen4lab.rft import grpo_prompt_ids, pass_rates, select_rft, to_sft_row
+from qwen4lab.rft import answer_caps, grpo_prompt_ids, pass_rates, select_rft, to_sft_row, within_caps
 
 
 def s(pid, correct=True, fmt=True, trunc=False, finish="stop", reasoning="r"):
@@ -60,3 +60,11 @@ def test_select_rft_rejects_invalid_cap_and_pass_rate():
     # The boundaries stay legal: cap 0 keeps nothing, rate 1.0 keeps everything.
     assert select_rft(samples, max_per_problem=0) == []
     assert len(select_rft(samples, max_per_problem=4, max_pass_rate=1.0)) == 4
+
+
+def test_length_caps_follow_the_right_answers_of_each_source():
+    r = lambda source, tokens, correct=True: {"source": source, "completion_tokens": tokens, "correct": correct}
+    caps = answer_caps([r("math", 100), r("math", 300), r("math", 900), r("math", 5, correct=False), r("arc", 40)])
+    assert caps == {"arc": 40, "math": 300}
+    kept = within_caps([r("math500", 300), r("math500", 301), r("arc", 10, correct=False)], caps)      # MATH-500 is a part of MATH
+    assert [k["correct"] for k in kept] == [True, False, False]

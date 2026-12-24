@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 from qwen4lab.evaluation import paired_compare
+from qwen4lab.rft import within_caps
 from qwen4lab.stats import holm
 
 SETS = ["gsm8k", "math500", "arc_challenge", "logiqa"]
@@ -23,12 +24,12 @@ def row(name, r, p_text):
             f"{100*r['diff']:+.1f} | [{100*lo:+.1f}, {100*hi:+.1f}] | {p_text} |")
 
 
-def compare(base: Path, tuned: Path, sets=SETS) -> str:
+def compare(base: Path, tuned: Path, sets=SETS, caps: dict | None = None) -> str:
     results, pooled = {}, ([], [])
     for s in sets:
         files = [d / f"samples_{s}.jsonl" for d in (base, tuned)]
         if all(f.exists() for f in files):
-            runs = [load(f) for f in files]
+            runs = [within_caps(load(f), caps) if caps else load(f) for f in files]
             results[s] = paired_compare(*runs)
             for side, run in zip(pooled, runs):
                 side += run
@@ -50,9 +51,15 @@ def main():
     ap.add_argument("--base", required=True, help="dir written by evaluate.py for the base model")
     ap.add_argument("--tuned", required=True)
     ap.add_argument("--sets", nargs="+", default=SETS)
+    ap.add_argument("--caps", default="", help="answer_caps.json of sample_rft.py --shorten: the primary result then counts right "
+                                               "answers within these lengths, and plain accuracy follows")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     table = compare(Path(a.base), Path(a.tuned), a.sets)
+    if a.caps:
+        caps = json.loads(Path(a.caps).read_text())
+        table = (f"### Right within the length limits {caps}\n\n{compare(Path(a.base), Path(a.tuned), a.sets, caps)}\n\n"
+                 f"### Right at any length\n\n{table}")
     print(table)
     if a.out:
         Path(a.out).write_text(table + "\n")

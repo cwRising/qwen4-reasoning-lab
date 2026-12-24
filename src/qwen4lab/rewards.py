@@ -1,11 +1,12 @@
 """Reward functions for TRL (GRPO / AsyncGRPO).
 
 TRL calls each reward as ``f(prompts=..., completions=..., completion_ids=..., **dataset_columns)`` and expects one
-float per completion. Dataset columns used here: ``answer`` and ``kind``.
+float per completion. Dataset columns used here: ``answer``, ``kind`` and, when shorter answers are the target, ``answer_cap``.
 
 Design (anti reward-hacking):
   * correctness is 1.0 / 0.0 from a rule-based verifier - no partial credit for 'close' answers;
   * a completion whose thinking never closed (truncated) gets 0 on both rewards;
+  * with ``answer_cap``, a right answer longer than that many tokens is worth as much as a wrong one;
   * the format reward is small (weight 0.1 in configs/grpo.yaml) so it cannot dominate.
 
 The second rule needs care. Depending on the tokenizer, TRL either parses a completion into a message with separate
@@ -83,7 +84,8 @@ class VerifierReward:
         self.what, self.fmt, self.weight, self.close_token_id = what, fmt, float(weight), close_token_id
         self.__name__ = f"{what}_reward"  # TRL logs it as rewards/<name>/mean
 
-    def __call__(self, prompts=None, completions=None, answer=None, kind=None, completion_ids=None, **kwargs) -> list[float]:
+    def __call__(self, prompts=None, completions=None, answer=None, kind=None, completion_ids=None, answer_cap=None,
+                 **kwargs) -> list[float]:
         comps = _as_list("completions", completions)
         n = len(comps)
         kinds = _kinds(kind, n)
@@ -92,6 +94,9 @@ class VerifierReward:
         if self.close_token_id is not None and completion_ids is not None:
             finished = [self.close_token_id in ids for ids in _checked_column("completion_ids", completion_ids, n)]
             fmt = replace(fmt, prefilled=False)  # the ids settle it; text without tags is then a parsed answer
+        if answer_cap is not None and self.what == "correctness":
+            ids = _checked_column("completion_ids", completion_ids, n)
+            finished = [done and len(i) <= cap for done, i, cap in zip(finished, ids, _checked_column("answer_cap", answer_cap, n))]
         out = []
         for comp, gold, k, done in zip(comps, golds, kinds, finished):
             final = graded_text(comp, fmt) if done else ""

@@ -28,9 +28,24 @@ def grpo_prompt_ids(rates: dict[str, float]) -> set[str]:
     return {pid for pid, rate in rates.items() if 0 < rate < 1}
 
 
+def answer_caps(samples: list[dict]) -> dict[str, int]:
+    """Median length, in tokens, of the right answers to each source's problems."""
+    lengths: dict[str, list[int]] = defaultdict(list)
+    for s in samples:
+        if s["correct"]:
+            lengths[s["source"]].append(s["completion_tokens"])
+    return {source: sorted(n)[(len(n) - 1) // 2] for source, n in sorted(lengths.items())}
+
+
+def within_caps(records: list[dict], caps: dict[str, int]) -> list[dict]:
+    """The same records when length is the target: an answer longer than its source's cap no longer counts as right."""
+    return [r | {"correct": r["correct"] and r["completion_tokens"] <= caps["math" if r["source"] == "math500" else r["source"]]}
+            for r in records]
+
+
 def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: float = 1.0,
-               seed: int = 0, rates: dict[str, float] | None = None) -> list[dict]:
-    """samples: records of evaluation.run_eval with their reasoning kept.
+               seed: int = 0, rates: dict[str, float] | None = None, thinking: bool = True) -> list[dict]:
+    """samples: records of evaluation.run_eval, with their reasoning kept if they were written with `thinking` on.
 
     * only correct + well-formatted + non-truncated samples are eligible;
     * problems solved in more than `max_pass_rate` of attempts are skipped (little to learn from). `rates` gives the
@@ -58,7 +73,7 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
         if rates[pid] > max_pass_rate:
             continue
         ok = [s for s in group if s["correct"] and s["format_ok"] and not s["thinking_truncated"]
-              and s.get("finish_reason") == "stop" and s.get("reasoning")]
+              and s.get("finish_reason") == "stop" and (s.get("reasoning") or not thinking)]
         rng.shuffle(ok)
         out += ok[:max_per_problem]
     return out

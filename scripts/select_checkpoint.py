@@ -17,6 +17,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from qwen4lab.evaluation import summarize
+from qwen4lab.rft import within_caps
+
 
 def adapters(run: Path) -> dict[str, Path]:
     """checkpoint-N directories that hold a LoRA adapter, in training order."""
@@ -45,6 +48,7 @@ def main():
     ap.add_argument("--base-model", default="Qwen/Qwen4-35B-A3B")
     ap.add_argument("--base-url", default="http://localhost:8000/v1")
     ap.add_argument("--reasoning-effort", default="high", help="the mode that was trained")
+    ap.add_argument("--caps", default="", help="answer_caps.json of sample_rft.py --shorten: longer answers do not count")
     ap.add_argument("--data-dir", default="data/processed")
     ap.add_argument("--max-tokens", type=int, default=8192)
     ap.add_argument("--concurrency", type=int, default=64)
@@ -66,6 +70,9 @@ def main():
         scores[name] = json.loads((out / "summary.json").read_text())["sets"]["val"]
         if scores[name]["request_error_rate"] > 0:
             raise SystemExit(f"{name}: some requests failed; run the same command again to retry only those")
+        if a.caps:
+            records = [json.loads(line) for line in (out / "samples_val.jsonl").open(encoding="utf-8")]
+            scores[name] = summarize(within_caps(records, json.loads(Path(a.caps).read_text())))
     best = choose(scores)
     beats = scores[best]["accuracy"] >= scores["base"]["accuracy"]
     text = table(scores, best)

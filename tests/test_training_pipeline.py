@@ -18,6 +18,7 @@ class FakeModel(BaseHTTPRequestHandler):
     """Thinking solves every problem but the last. Without thinking: 0-3 always, 4-7 every other time, 8-9 never.
     A served adapter `checkpoint-N` solves the first N problems without thinking."""
     seen, fail, lock = Counter(), set(), threading.Lock()
+    tokens = staticmethod(lambda model, nth: 5)
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -38,7 +39,7 @@ class FakeModel(BaseHTTPRequestHandler):
             msg["reasoning_content"] = f"thinking about Q{num}"
         data = json.dumps({"id": "x", "object": "chat.completion", "created": 0, "model": body["model"],
                            "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                           "usage": {"prompt_tokens": 1, "completion_tokens": 5, "total_tokens": 6}}).encode()
+                           "usage": {"prompt_tokens": 1, "completion_tokens": self.tokens(body["model"], nth), "total_tokens": 9}}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
 
@@ -48,7 +49,7 @@ class FakeModel(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def server():
-    FakeModel.seen, FakeModel.fail = Counter(), set()
+    FakeModel.seen, FakeModel.fail, FakeModel.tokens = Counter(), set(), staticmethod(lambda model, nth: 5)
     srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}/v1"
@@ -125,3 +126,38 @@ def test_checkpoint_choice_uses_validation_and_prefers_the_earlier_of_equals(ser
     assert picked["chosen"] == "checkpoint-25" and picked["at_least_base"]
     assert picked["scores"]["checkpoint-9"]["accuracy"] == 0.9
     assert "| checkpoint-25 | 100.0% |" in (arm / "val" / "selection.md").read_text()
+
+
+def test_when_accuracy_has_no_room_shorter_right_answers_are_trained(server, data):
+    FakeModel.tokens = staticmethod(lambda model, nth: 10 * ((nth - 1) % 4 + 1))      # the 4 answers to a problem: 10, 20, 30, 40
+    p = sample(server, data, "--train-mode", "off", "--shorten")
+    assert p.returncode == 0, p.stderr
+    assert json.loads((data / "answer_caps.json").read_text()) == {"gsm8k": 20}       # the median right answer
+    rows = [json.loads(line) for line in (data / "grpo_prompts.jsonl").open()]
+    assert numbers(data / "grpo_prompts.jsonl") == list(range(8)) and {r["answer_cap"] for r in rows} == {20}
+    assert sorted(numbers(data / "sft_rft.jsonl")) == list(range(8))                   # 0-3 are always right, but not always short
+    assert all(off for _, off, _ in FakeModel.seen)                                    # the model's own direct answers, nothing else
+    assert sample(server, data, "--train-mode", "thinking", "--shorten").returncode != 0
+
+    for n in (9, 25):
+        (data / f"grpo/checkpoint-{n}").mkdir(parents=True)
+        (data / f"grpo/checkpoint-{n}/adapter_config.json").write_text("{}")
+    FakeModel.tokens = staticmethod(lambda model, nth: 10 if model == "checkpoint-9" else 40)
+    p = run("select_checkpoint.py", data / "grpo", "--base-model", "m", "--base-url", server, "--data-dir", data,
+            "--reasoning-effort", "off", "--caps", data / "answer_caps.json")
+    assert p.returncode == 0, p.stderr
+    picked = json.loads((data / "grpo/val/selection.json").read_text())
+    assert picked["chosen"] == "checkpoint-9"                                          # 25 is right more often, but never short
+    assert [picked["scores"][n]["accuracy"] for n in ("base", "checkpoint-9", "checkpoint-25")] == [0.0, 0.9, 0.0]
+
+
+def test_the_comparison_can_count_short_right_answers_only(tmp_path):
+    for name, tokens in (("base", 90), ("tuned", 30)):
+        (tmp_path / name).mkdir()
+        recs = [{"id": i, "source": "math500", "correct": True, "completion_tokens": tokens} for i in range(20)]
+        (tmp_path / name / "samples_math500.jsonl").write_text("".join(json.dumps(r) + "\n" for r in recs))
+    (tmp_path / "caps.json").write_text('{"math": 50}')
+    p = run("compare_results.py", "--base", tmp_path / "base", "--tuned", tmp_path / "tuned", "--caps", tmp_path / "caps.json")
+    assert p.returncode == 0, p.stderr
+    short, plain = p.stdout.split("### Right at any length")
+    assert "| 20 | 0.0 | 100.0 | +100.0 |" in short and "| 20 | 100.0 | 100.0 | +0.0 |" in plain

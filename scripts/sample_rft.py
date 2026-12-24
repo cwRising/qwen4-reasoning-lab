@@ -11,6 +11,10 @@
 3. GRPO prompts (grpo_prompts.jsonl): problems the trained mode solves sometimes. A group of equally right or equally
    wrong answers has no relative reward and teaches nothing, and wrong dataset labels collect among the never-solved.
 
+--shorten (with --train-mode off) is for a baseline that leaves no room in accuracy: a right answer then counts only if it
+is no longer than the median right answer to problems of its source. Those limits go to answer_caps.json and into the GRPO
+rows, and the SFT rows are the model's own short right answers.
+
 Samples are appended to disk as they arrive, so a stopped pod loses nothing: run the same command again to continue.
 """
 import argparse
@@ -22,7 +26,7 @@ from evaluate import SAMPLING, evaluate_set, make_chat_fn
 
 from qwen4lab.answers import ReasoningFormat
 from qwen4lab.evaluation import is_request_error
-from qwen4lab.rft import grpo_prompt_ids, pass_rates, select_rft, to_sft_row
+from qwen4lab.rft import answer_caps, grpo_prompt_ids, pass_rates, select_rft, to_sft_row, within_caps
 
 
 def load(path) -> list[dict]:
@@ -59,6 +63,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--train-mode", choices=["thinking", "off"], required=True,
                     help="the mode to train: the one where the Gate-1 baseline shows room (docs/research_plan.md)")
+    ap.add_argument("--shorten", action="store_true", help="train shorter right answers instead of more right answers")
     ap.add_argument("--effort", default="high", choices=["xhigh", "high", "low"], help="when thinking")
     ap.add_argument("--data-dir", default="data/processed")
     ap.add_argument("--samples-dir", default="data/processed/samples")
@@ -73,15 +78,23 @@ def main():
         if getattr(a, name) < 1:
             ap.error(f"--{name} must be a positive int, got {getattr(a, name)!r}")
 
-    d, thinks = Path(a.data_dir), a.train_mode == "thinking"
+    if a.shorten and a.train_mode != "off":
+        ap.error("--shorten trains the direct mode: use --train-mode off")
+
+    d, thinks, caps = Path(a.data_dir), a.train_mode == "thinking", {}
     splits = {s: load(d / f"{s}.jsonl")[: a.limit or None] for s in ("train", "val")}
-    taught = sample(a, a.effort, splits)                              # where the SFT answers come from
+    taught = {} if a.shorten else sample(a, a.effort, splits)         # where the SFT answers come from
     trained = taught if thinks else sample(a, "off", splits)          # how good the mode to be trained already is
+    if a.shorten:
+        caps = answer_caps(trained["train"])
+        (d / "answer_caps.json").write_text(json.dumps(caps) + "\n")
+        print(f"longest answer that counts, in tokens: {caps} -> {d / 'answer_caps.json'}")
+        taught = trained = {split: within_caps(recs, caps) for split, recs in trained.items()}
 
     for split, out_name in (("train", "sft_rft.jsonl"), ("val", "sft_rft_val.jsonl")):
         by_id = {r["id"]: r for r in splits[split]}
         rates = pass_rates(trained[split])
-        chosen = select_rft(taught[split], a.max_per_problem, a.max_pass_rate, rates=rates)
+        chosen = select_rft(taught[split], a.max_per_problem, a.max_pass_rate, rates=rates, thinking=not a.shorten)
         with (d / out_name).open("w", encoding="utf-8") as f:
             for s in chosen:
                 f.write(json.dumps(to_sft_row(by_id[s["id"]], s, thinks), ensure_ascii=False) + "\n")
@@ -92,7 +105,7 @@ def main():
             with (d / "grpo_prompts.jsonl").open("w", encoding="utf-8") as f:
                 for r in splits[split]:
                     if r["id"] in keep:
-                        f.write(json.dumps(r, ensure_ascii=False) + "\n")
+                        f.write(json.dumps(r | ({"answer_cap": caps[r["source"]]} if caps else {}), ensure_ascii=False) + "\n")
             print(f"{split}: {len(keep)} problems solved in some but not all of {a.k} attempts -> {d / 'grpo_prompts.jsonl'}")
 
 

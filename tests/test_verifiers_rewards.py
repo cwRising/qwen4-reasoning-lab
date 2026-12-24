@@ -190,3 +190,12 @@ def test_rewards_survive_pickling_and_keep_their_names():
     assert [r.__name__ for r in make_rewards()] == ["correctness_reward", "format_reward"]
     with pytest.raises(ValueError, match="unknown reward"):
         type(correctness_reward)("speed")
+
+
+def test_with_a_length_cap_a_long_right_answer_earns_as_little_as_a_wrong_one():
+    correct, form = make_rewards(ReasoningFormat("<think>", "</think>", prefilled=False), (1.0, 0.1))
+    kw = dict(completions=["So \\boxed{7}"] * 3, completion_ids=[[1] * 5, [1] * 6, [1] * 5], kind=["math"] * 3, answer_cap=[5] * 3)
+    assert correct(answer=["7", "7", "8"], **kw) == [1.0, 0.0, 0.0]
+    assert form(**kw) == [0.1] * 3
+    with pytest.raises(ValueError, match="completion_ids"):                                # length unknown: never guess
+        correct(completions=["\\boxed{7}"], answer=["7"], answer_cap=[5])
