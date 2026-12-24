@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# One-time setup inside a rented GPU pod (e.g. Lium). Run from the repo root.
+# One-time setup for training inside a rented GPU pod, from the repo root. Rent the pod with the image
+# vllm/vllm-openai:qwen4: Qwen4 is not in the released vLLM (0.35.0). The baseline needs none of this: see gpu_baseline.sh.
 # Secrets: export HF_TOKEN in the pod's shell (never commit it, never paste it into chat or logs).
 set -euo pipefail
 nvidia-smi --query-gpu=index,name,memory.total --format=csv
 python3 --version
 
 pip install -U pip
-pip install -U "trl[vllm,kernels,math_verify]>=1.14" peft accelerate datasets openai pyyaml numpy
-pip install -e .
+# Not trl[vllm]: that would replace the image's vLLM with a release that cannot load Qwen4.
+pip install "trl>=1.20" "transformers>=5.27" peft accelerate datasets xgrammar tiktoken
+pip install -e ".[eval]"
 
-if ! python3 -c "import vllm" 2>/dev/null; then
-  echo "!! vllm is not importable. Qwen4 needs a vLLM build with Qwen4 support;" >&2
-  echo "   the official one is the Docker image vllm/vllm-openai:qwen4 - choose a pod template/image based on it." >&2
+if ! python3 -c "from vllm import ModelRegistry; assert 'Qwen4MoeForConditionalGeneration' in ModelRegistry.get_supported_archs()"; then
+  echo "!! this vLLM cannot load Qwen4: rent the pod with the image vllm/vllm-openai:qwen4" >&2
+  exit 1
 fi
 python3 -c "import transformers, trl, peft; print('transformers', transformers.__version__, '| trl', trl.__version__, '| peft', peft.__version__)"
 
