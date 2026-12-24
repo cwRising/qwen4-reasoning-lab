@@ -1,0 +1,219 @@
+
+[07:38:03] == GPU
+index, name, memory.total [MiB], driver_version
+0, NVIDIA A100-SXM4-80GB, 81920 MiB, 610.43.02
+GPU 0: 81920 MiB; the driver supports CUDA unknown
+
+[07:38:04] == vLLM: /usr/local/bin/vllm
+/usr/local/lib/python3.14/dist-packages/huggingface_hub/constants.py:302: FutureWarning: The `HF_HUB_ENABLE_HF_TRANSFER` environment variable is deprecated as 'hf_transfer' is not used anymore. Please use `HF_XET_HIGH_PERFORMANCE` instead to enable high performance transfer with Xet. Visit https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables#hfxethighperformance for more details.
+  warnings.warn(
+version 0.1.dev26393+gf247de72b; knows Qwen4MoeForConditionalGeneration: True
+
+[07:38:09] == Evaluation client in /root/venv-qwen4lab
+  /tmp/pip-build-env-l9f775yv/overlay/lib/python3.14/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+  !!
+  
+          ********************************************************************************
+          Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+  
+          By 2027-Feb-18, you need to update your project and remove deprecated calls
+          or your builds will no longer be supported.
+  
+          See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+          ********************************************************************************
+  
+  !!
+    corresp(dist, value, root_dir)
+  /tmp/pip-build-env-l9f775yv/overlay/lib/python3.14/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+  !!
+  
+          ********************************************************************************
+          Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+  
+          By 2027-Feb-18, you need to update your project and remove deprecated calls
+          or your builds will no longer be supported.
+  
+          See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+          ********************************************************************************
+  
+  !!
+    corresp(dist, value, root_dir)
+  /tmp/pip-build-env-l9f775yv/overlay/lib/python3.14/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: BuildBackendWarning: `project.license` as a TOML table is deprecated
+  !!
+  
+          ********************************************************************************
+          Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+  
+          By 2027-Feb-18, you need to update your project and remove deprecated calls
+          or your builds will no longer be supported.
+  
+          See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+          ********************************************************************************
+  
+  !!
+    corresp(dist, value, root_dir)
+
+[07:38:34] == Official test sets
+fetching upstream files (sha256-pinned)
+  downloading https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/test.jsonl
+  downloading https://raw.githubusercontent.com/hkust-nlp/simpleRL-reason/main/eval/data/math500/test.jsonl
+  downloading https://ai2-public-datasets.s3.amazonaws.com/arc/ARC-V1-Feb2018.zip
+  downloading https://raw.githubusercontent.com/lgw863/LogiQA-dataset/master/Test.txt
+normalising
+  gsm8k: 1319 usable, 0 skipped (unparseable gold)
+  math500: 500 usable, 0 skipped (unparseable gold)
+  arc_challenge: 1172 usable, 0 skipped (unparseable gold)
+  logiqa: 651 usable, 0 skipped (unparseable gold)
+tests={'gsm8k': 1319, 'math500': 500, 'arc_challenge': 1172, 'logiqa': 651}
+manifest -> data/processed/manifest_eval.json
+
+[07:38:54] == Serving Qwen/Qwen4-35B-A3B-FP8 (reasoning parser qwen4, KV-cache flags: vLLM default)
+serving: CUDA_VISIBLE_DEVICES=0 vllm serve Qwen/Qwen4-35B-A3B-FP8 --host 0.0.0.0 --port 8000 --trust-remote-code --max-model-len 32768 --reasoning-parser qwen4
+
+[07:49:56] == Smoke test, thinking: 20 problems per benchmark
+gsm8k          acc=0.9000  95%CI=[0.6990,0.9721]  format=1.000  cutoff=0.000  errors=0.000
+math500        acc=1.0000  95%CI=[0.8389,1.0000]  format=1.000  cutoff=0.000  errors=0.000
+arc_challenge  acc=1.0000  95%CI=[0.8389,1.0000]  format=1.000  cutoff=0.000  errors=0.000
+logiqa         acc=0.8500  95%CI=[0.6396,0.9476]  format=1.000  cutoff=0.000  errors=0.000
+  gsm8k          acc=0.90 format=1.00 errors=0.00 thinking=1.00 tokens=313
+  math500        acc=1.00 format=1.00 errors=0.00 thinking=1.00 tokens=1117
+  arc_challenge  acc=1.00 format=1.00 errors=0.00 thinking=1.00 tokens=132
+  logiqa         acc=0.85 format=1.00 errors=0.00 thinking=1.00 tokens=2017
+
+[07:53:08] == Smoke test, direct: 20 problems per benchmark
+gsm8k          acc=0.9500  95%CI=[0.7639,0.9911]  format=1.000  cutoff=0.000  errors=0.000
+math500        acc=0.9500  95%CI=[0.7639,0.9911]  format=1.000  cutoff=0.000  errors=0.000
+arc_challenge  acc=1.0000  95%CI=[0.8389,1.0000]  format=1.000  cutoff=0.000  errors=0.000
+logiqa         acc=0.7000  95%CI=[0.4810,0.8545]  format=1.000  cutoff=0.000  errors=0.000
+  gsm8k          acc=0.95 format=1.00 errors=0.00 thinking=0.00 tokens=223
+  math500        acc=0.95 format=1.00 errors=0.00 thinking=0.00 tokens=564
+  arc_challenge  acc=1.00 format=1.00 errors=0.00 thinking=0.00 tokens=149
+  logiqa         acc=0.70 format=1.00 errors=0.00 thinking=0.00 tokens=1453
+
+[07:54:56] == Baseline, thinking: first 50 problems per benchmark
+gsm8k          acc=0.9600  95%CI=[0.8654,0.9890]  format=1.000  cutoff=0.000  errors=0.000
+math500        acc=0.9800  95%CI=[0.8950,0.9965]  format=1.000  cutoff=0.000  errors=0.000
+arc_challenge  acc=1.0000  95%CI=[0.9287,1.0000]  format=1.000  cutoff=0.000  errors=0.000
+logiqa         acc=0.8600  95%CI=[0.7381,0.9305]  format=1.000  cutoff=0.000  errors=0.000
+{
+  "gpus": [
+    {
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": "81920",
+      "driver": "610.43.02"
+    }
+  ],
+  "gpu_count_visible": 1,
+  "gpu_used": "CUDA_VISIBLE_DEVICES=0",
+  "tensor_parallel": 1,
+  "platform": "Thunder Compute, gpu=A100XL",
+  "cuda_driver_version": null,
+  "model": "Qwen/Qwen4-35B-A3B-FP8",
+  "reasoning_parser": "qwen4",
+  "kv_cache_flags": "vLLM default (model dtype)",
+  "max_model_len": 32768,
+  "serve_command": "CUDA_VISIBLE_DEVICES=0 vllm serve Qwen/Qwen4-35B-A3B-FP8 --host 0.0.0.0 --port 8000 --trust-remote-code --max-model-len 32768 --reasoning-parser qwen4",
+  "packages": {
+    "vllm": "0.1.dev26393+gf247de72b",
+    "torch": "2.14.0+cu132",
+    "transformers": "5.24.1",
+    "openai": "3.76.1",
+    "math-verify": "0.9.0"
+  },
+  "eval_wall_seconds": 288,
+  "completion_tokens_total": 129419,
+  "completion_tokens_per_second": 449.4,
+  "lium_pod": null
+}
+### Qwen4-35B-A3B base model on GPU, thinking (Gate 1)
+
+Model `Qwen/Qwen4-35B-A3B-FP8` via `http://127.0.0.1:8000/v1` (served model: `Qwen/Qwen4-35B-A3B-FP8`).
+Sampling: temperature 1.0, top-p 0.95, top-k 20, max 16384 completion tokens, 1 sample(s) per problem, reasoning effort `high`.
+Run 2026-12-24T07:54:56+00:00 -> 2026-12-24T07:59:43+00:00 at commit `08809fdec6f9`.
+Hardware: 1x NVIDIA A100-SXM4-80GB (driver 610.43.02); checkpoint `Qwen/Qwen4-35B-A3B-FP8`; vLLM 0.1.dev26393+gf247de72b, reasoning parser `qwen4`, KV cache: vLLM default (model dtype); evaluation wall time 0h04m, 449 completion tokens/s; platform: Thunder Compute, gpu=A100XL.
+
+| benchmark | problems | accuracy (%) | 95% CI (%) | format ok (%) | thinking truncated (%) | hit max tokens (%) | request errors (%) | mean completion tokens |
+|---|---|---|---|---|---|---|---|---|
+| gsm8k | 50 | 96.0 | [86.5, 98.9] | 100.0 | 0.0 | 0.0 | 0.0 | 290 |
+| math500 | 50 | 98.0 | [89.5, 99.6] | 100.0 | 0.0 | 0.0 | 0.0 | 951 |
+| arc_challenge | 50 | 100.0 | [92.9, 100.0] | 100.0 | 0.0 | 0.0 | 0.0 | 233 |
+| logiqa | 50 | 86.0 | [73.8, 93.0] | 100.0 | 0.0 | 0.0 | 0.0 | 1114 |
+
+CI: 95% interval over problems (Wilson with one answer per problem, bootstrap with several). Failed requests and truncated thinking are scored as wrong.
+**Partial run:** only the first 50 problems of each benchmark (--limit).
+PUBLISHABLE: results/baseline-gpu (0 error(s), 0 warning(s))
+  arc_challenge  problems=50 samples=50 acc=1.0000 errors=0.0000
+  gsm8k          problems=50 samples=50 acc=0.9600 errors=0.0000
+  logiqa         problems=50 samples=50 acc=0.8600 errors=0.0000
+  math500        problems=50 samples=50 acc=0.9800 errors=0.0000
+
+[07:59:45] == Baseline, direct: first 50 problems per benchmark
+gsm8k          acc=1.0000  95%CI=[0.9287,1.0000]  format=1.000  cutoff=0.000  errors=0.000
+math500        acc=0.9600  95%CI=[0.8654,0.9890]  format=1.000  cutoff=0.000  errors=0.000
+arc_challenge  acc=1.0000  95%CI=[0.9287,1.0000]  format=1.000  cutoff=0.000  errors=0.000
+logiqa         acc=0.7600  95%CI=[0.6259,0.8570]  format=1.000  cutoff=0.000  errors=0.000
+{
+  "gpus": [
+    {
+      "name": "NVIDIA A100-SXM4-80GB",
+      "memory_mib": "81920",
+      "driver": "610.43.02"
+    }
+  ],
+  "gpu_count_visible": 1,
+  "gpu_used": "CUDA_VISIBLE_DEVICES=0",
+  "tensor_parallel": 1,
+  "platform": "Thunder Compute, gpu=A100XL",
+  "cuda_driver_version": null,
+  "model": "Qwen/Qwen4-35B-A3B-FP8",
+  "reasoning_parser": "qwen4",
+  "kv_cache_flags": "vLLM default (model dtype)",
+  "max_model_len": 32768,
+  "serve_command": "CUDA_VISIBLE_DEVICES=0 vllm serve Qwen/Qwen4-35B-A3B-FP8 --host 0.0.0.0 --port 8000 --trust-remote-code --max-model-len 32768 --reasoning-parser qwen4",
+  "packages": {
+    "vllm": "0.1.dev26393+gf247de72b",
+    "torch": "2.14.0+cu132",
+    "transformers": "5.24.1",
+    "openai": "3.76.1",
+    "math-verify": "0.9.0"
+  },
+  "eval_wall_seconds": 148,
+  "completion_tokens_total": 97714,
+  "completion_tokens_per_second": 660.2,
+  "lium_pod": null
+}
+### Qwen4-35B-A3B base model on GPU, direct (Gate 1)
+
+Model `Qwen/Qwen4-35B-A3B-FP8` via `http://127.0.0.1:8000/v1` (served model: `Qwen/Qwen4-35B-A3B-FP8`).
+Sampling: temperature 0.7, top-p 0.8, top-k 20, max 16384 completion tokens, 1 sample(s) per problem, reasoning effort `off`.
+Run 2026-12-24T07:59:46+00:00 -> 2026-12-24T08:02:12+00:00 at commit `08809fdec6f9`.
+Hardware: 1x NVIDIA A100-SXM4-80GB (driver 610.43.02); checkpoint `Qwen/Qwen4-35B-A3B-FP8`; vLLM 0.1.dev26393+gf247de72b, reasoning parser `qwen4`, KV cache: vLLM default (model dtype); evaluation wall time 0h02m, 660 completion tokens/s; platform: Thunder Compute, gpu=A100XL.
+
+| benchmark | problems | accuracy (%) | 95% CI (%) | format ok (%) | thinking truncated (%) | hit max tokens (%) | request errors (%) | mean completion tokens |
+|---|---|---|---|---|---|---|---|---|
+| gsm8k | 50 | 100.0 | [92.9, 100.0] | 100.0 | 0.0 | 0.0 | 0.0 | 238 |
+| math500 | 50 | 96.0 | [86.5, 98.9] | 100.0 | 0.0 | 0.0 | 0.0 | 578 |
+| arc_challenge | 50 | 100.0 | [92.9, 100.0] | 100.0 | 0.0 | 0.0 | 0.0 | 148 |
+| logiqa | 50 | 76.0 | [62.6, 85.7] | 100.0 | 0.0 | 0.0 | 0.0 | 989 |
+
+CI: 95% interval over problems (Wilson with one answer per problem, bootstrap with several). Failed requests and truncated thinking are scored as wrong.
+**Partial run:** only the first 50 problems of each benchmark (--limit).
+PUBLISHABLE: results/baseline-gpu-nothink (0 error(s), 0 warning(s))
+  arc_challenge  problems=50 samples=50 acc=1.0000 errors=0.0000
+  gsm8k          problems=50 samples=50 acc=1.0000 errors=0.0000
+  logiqa         problems=50 samples=50 acc=0.7600 errors=0.0000
+  math500        problems=50 samples=50 acc=0.9600 errors=0.0000
+wrote results/baseline-gpu/accuracy_by_tokens-light.svg results/baseline-gpu/accuracy_by_tokens-dark.svg
+
+[08:02:15] == What thinking buys (base = direct, tuned = thinking)
+| benchmark | n | base | tuned | diff (pts) | 95% CI (pts) | p |
+|---|---|---|---|---|---|---|
+| **all (primary)** | 200 | 93.0 | 95.0 | +2.0 | [-2.0, +6.0] | 0.454 |
+| gsm8k | 50 | 100.0 | 96.0 | -4.0 | [-10.0, +0.0] | 1.000 (Holm) |
+| math500 | 50 | 96.0 | 98.0 | +2.0 | [-4.0, +10.0] | 1.000 (Holm) |
+| arc_challenge | 50 | 100.0 | 100.0 | +0.0 | [+0.0, +0.0] | 1.000 (Holm) |
+| logiqa | 50 | 76.0 | 86.0 | +10.0 | [-2.0, +22.0] | 0.906 (Holm) |
+
+Test: exact McNemar, paired by problem; CI: bootstrap over problems.
+
+[08:02:16] == Done: results/baseline-gpu/RESULTS.md, results/baseline-gpu-nothink/RESULTS.md
