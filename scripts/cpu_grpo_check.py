@@ -2,7 +2,7 @@
 """Run the real GRPO training loop on a CPU, on a task a small model can learn, and check that it learns.
 
     pip install torch transformers trl peft datasets aiohttp matplotlib
-    python scripts/cpu_grpo_check.py --out runs/cpu-grpo                 # about 15 minutes on 4 cores
+    python scripts/cpu_grpo_check.py --out runs/cpu-grpo                 # about 10 minutes on 4 cores
     python scripts/cpu_grpo_check.py --out runs/try --updates 2          # does it run at all
 
 .github/workflows/training-check.yml runs it on GitHub's machines whenever the training code changes.
@@ -19,8 +19,8 @@ adapters published to the server while it generates, a checkpoint and the log at
 It shows that rollouts, rewards, loss, adapter sync, checkpoints and logging work together and that the reward goes up. It says
 nothing about how well Qwen4 will learn.
 
-The learning rate is a fifth of a usual one on purpose. At 1e-4 the first update already lifts this easy task from 25% to over
-80% right; then nearly every group of 8 answers is all right, TRL drops such groups, and the next update waits for a mixed one.
+The learning rate is low and the run short on purpose. TRL drops a group when its 8 answers all earn the same. At 1e-4 nearly all are
+right after 2 to 4 updates, at 2e-5 after about 9; from then on, an update waits for minutes until a mixed group comes along.
 """
 import argparse
 import json
@@ -90,7 +90,7 @@ def get(port: int, path: str):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--updates", type=int, default=12)
+    ap.add_argument("--updates", type=int, default=8)
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--token-budget", type=int, default=768, help="per backward pass; two make an update")
     ap.add_argument("--seed", type=int, default=0)
@@ -126,13 +126,12 @@ def main():
     state = work / "grpo/trainer_state.json"
     log = [h for h in json.loads(state.read_text())["log_history"] if "rewards/correctness_reward/mean" in h]
     right, tokens = ([h[k] for h in log] for k in ("rewards/correctness_reward/mean", "completions/mean_length"))
-    n = max(1, len(log) // 6)
-    first, last = sum(right[:n]) / n, sum(right[-n:]) / n
+    before, after = (right[0], tokens[0]), (sum(right[-2:]) / 2, sum(tokens[-2:]) / 2)      # update 1 uses the untouched model's answers
     solved = log[-1]["frac_zero_std_groups"] >= 0.9           # then train_grpo.py may have ended the run early
     assert len(log) == a.updates or solved, f"{len(log)} of {a.updates} updates logged a reward"
     assert (work / "grpo/final_adapter/adapter_model.safetensors").exists() and (solved or (work / f"grpo/checkpoint-{a.updates}").exists())
     adapters = sorted((k for k in served if k.startswith("trl-policy-v")), key=lambda k: int(k.rsplit("v", 1)[1]))
-    assert len(adapters) > 1 or a.updates < 10, f"the server answered with {list(served)}: new adapters never reached it"
+    assert len(adapters) > 1 or a.updates < 4, f"the server answered with {list(served)}: new adapters never reached it"
     a.out.mkdir(parents=True, exist_ok=True)
     history = {"log_history": [{k: round(h[k], 5) for k in KEPT if h.get(k) is not None} for h in log]}     # as in trainer_state.json
     (a.out / "history.json").write_text("{\"log_history\": [\n" + ",\n".join(map(json.dumps, history["log_history"])) + "\n]}\n")
@@ -140,16 +139,16 @@ def main():
         "what": "scripts/train_grpo.py on a CPU: Qwen3-0.6B, direct mode, two-digit additions in at most 48 tokens",
         "model": MODEL, "revision": REVISION, "args": {k: v for k, v in vars(a).items() if k != "out"},
         "updates": len(log), "minutes": round((time.time() - started) / 60, 1), "answers_generated": sum(served.values()),
-        "adapters_served": len(adapters), f"accuracy_first_{n}_updates": round(first, 3), f"accuracy_last_{n}_updates": round(last, 3),
-        "mean_tokens_first": round(sum(tokens[:n]) / n, 1), "mean_tokens_last": round(sum(tokens[-n:]) / n, 1),
+        "adapters_served": len(adapters), "right_before": round(before[0], 3), "right_last_2_updates": round(after[0], 3),
+        "tokens_before": round(before[1], 1), "tokens_last_2_updates": round(after[1], 1),
         "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "trl": trl.__version__}}, indent=2) + "\n")
     shutil.rmtree(work)
     print("SUMMARY", json.dumps(json.loads((a.out / "summary.json").read_text())))
     print("HISTORY", json.dumps(history))
-    print(f"{len(log)} updates, {len(adapters)} adapters served; right answers {first:.0%} -> {last:.0%}, "
-          f"tokens per answer {sum(tokens[:n]) / n:.0f} -> {sum(tokens[-n:]) / n:.0f}")
-    if a.updates >= 10:
-        assert last - first >= 0.2, "the reward did not rise: the loop runs but does not learn"
+    print(f"{len(log)} updates, {len(adapters)} adapters served; right answers {before[0]:.0%} -> {after[0]:.0%}, "
+          f"tokens per answer {before[1]:.0f} -> {after[1]:.0f}")
+    if a.updates >= 8:
+        assert after[0] - before[0] >= 0.2, "the reward did not rise: the loop runs but does not learn"
     print("GRPO loop OK")
 
 
