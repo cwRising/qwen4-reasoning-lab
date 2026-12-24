@@ -94,7 +94,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         trainer = SFTTrainer(model=model, args=SFTConfig(output_dir=tmp, **train), train_dataset=ds,
                              processing_class=tokenizer, peft_config=peft_config)
-        for i, mode in enumerate(("thinking", "not thinking")):
+        for i, mode in enumerate(("thinking", "direct")):
             batch = trainer.data_collator([trainer.train_dataset[i]])
             ids, labels = batch["input_ids"][0], batch["labels"][0]
             text, learned = tokenizer.decode(ids), tokenizer.decode(ids[labels != -100])

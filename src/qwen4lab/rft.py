@@ -67,7 +67,7 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
 def to_sft_row(ex: dict, sample: dict, think: bool = True) -> dict:
     """TRL prompt-completion (conversational) row; loss is computed on the completion only.
 
-    think=False teaches the mode without thinking: the verified answer alone, under a prompt rendered with
+    think=False teaches the direct mode: the verified answer alone, under a prompt rendered with
     reasoning_effort=off (which already contains the empty <think></think>).
 
     The thinking goes into `reasoning_content`, never into `content`: Qwen4's chat template writes
