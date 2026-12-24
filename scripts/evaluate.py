@@ -115,7 +115,8 @@ def write_jsonl(path: Path, rows) -> None:
     tmp.replace(path)
 
 
-async def evaluate_set(a, chat, fmt, name, rows, out: Path) -> list[dict]:
+async def evaluate_set(a, chat, fmt, name, rows, out: Path) -> tuple[list[dict], int]:
+    """All records of one benchmark, and how many of them an earlier session had already written."""
     path = out / f"samples_{name}.jsonl"
     wanted = [(ex["id"], s) for ex in rows for s in range(a.n_samples)]
     wanted_set = set(wanted)
@@ -129,6 +130,7 @@ async def evaluate_set(a, chat, fmt, name, rows, out: Path) -> list[dict]:
         done = {(r["id"], r["sample"]): r for r in old if not is_request_error(r)}
         print(f"{name}: resuming, {len(done)}/{len(wanted)} samples already done")
     write_jsonl(path, done.values())  # drop stale/errored records before appending new ones
+    kept = len(done)
 
     with path.open("a", encoding="utf-8") as f:
         def append(rec):  # incremental, so an interrupted run loses nothing already paid for
@@ -140,7 +142,7 @@ async def evaluate_set(a, chat, fmt, name, rows, out: Path) -> list[dict]:
         done[(r["id"], r["sample"])] = r
     recs = [done[k] for k in wanted if k in done]
     write_jsonl(path, recs)  # final file in canonical (problem, sample) order
-    return recs
+    return recs, kept
 
 
 def main():
@@ -198,7 +200,7 @@ def main():
                "provenance": {"started_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                               "git": git_state(), "python": platform.python_version(),
                               "packages": versions("qwen4lab", "openai", "math-verify", "numpy"),
-                              "data_sha256": {}}}
+                              "answers_from_earlier_sessions": 0, "data_sha256": {}}}
     asyncio.run(run_all(a, chat, fmt, out, summary))
     summary["provenance"]["finished_utc"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
@@ -214,7 +216,8 @@ async def run_all(a, chat, fmt, out: Path, summary: dict) -> None:
         rows = load_jsonl(data_path)
         if a.limit:
             rows = rows[: a.limit]
-        recs = await evaluate_set(a, chat, fmt, name, rows, out)
+        recs, kept = await evaluate_set(a, chat, fmt, name, rows, out)
+        summary["provenance"]["answers_from_earlier_sessions"] += kept
         s = summarize(recs)
         for key in ("served_model", "provider"):
             c = Counter(r[key] for r in recs if r.get(key))

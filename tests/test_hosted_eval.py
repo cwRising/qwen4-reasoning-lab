@@ -153,6 +153,8 @@ def test_resume_retries_only_failed_requests(api, tmp_path):
     recs = [json.loads(line) for line in (out / "samples_gsm8k.jsonl").open()]
     assert [r["id"] for r in recs] == [f"gsm8k-{i}" for i in range(12)]
     assert recs[0]["reasoning"] == "thinking about 0"  # re-requested with --save-reasoning
+    kept = [x["provenance"]["answers_from_earlier_sessions"] for x in (first, summary)]
+    assert kept == [0, sum(x["n_samples"] for x in summary["sets"].values()) - 3]      # the summary says it was not one session
 
 
 def test_missing_key_env_fails_before_writing(tmp_path):

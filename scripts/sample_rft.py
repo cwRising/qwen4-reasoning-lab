@@ -44,7 +44,7 @@ def sample(a, effort: str, splits: dict[str, list[dict]]) -> dict[str, list[dict
     async def all_splits():
         chat = make_chat_fn(a.base_url, a.api_key, a.model, effort, mode["temperature"], mode["top_p"], a.max_tokens,
                             top_k=mode["top_k"], presence_penalty=mode["presence_penalty"])
-        return {s: await evaluate_set(run, chat, ReasoningFormat(), s, rows, out) for s, rows in splits.items()}
+        return {s: (await evaluate_set(run, chat, ReasoningFormat(), s, rows, out))[0] for s, rows in splits.items()}
     records = asyncio.run(all_splits())
     failed = sum(is_request_error(r) for recs in records.values() for r in recs)
     if failed:
