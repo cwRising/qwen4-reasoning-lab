@@ -1,0 +1,43 @@
+"""configs/*.yaml against the facts they rely on: Qwen4's real module names and, when TRL is installed, its real options."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+CFG = {n: yaml.safe_load((ROOT / "configs" / f"{n}.yaml").read_text()) for n in ("sft", "grpo", "data")}
+L = "model.language_model.layers."
+# nn.Linear names printed by scripts/inspect_model.py for Qwen/Qwen4-35B-A3B (transformers 5.27)
+ADAPTED = [L + "3.self_attn." + x for x in ("q_proj", "k_proj", "v_proj", "o_proj")] \
+    + [L + "0.linear_attn." + x for x in ("in_proj_qkv", "in_proj_z", "out_proj")] \
+    + [L + "39.mlp.shared_expert." + x for x in ("gate_proj", "up_proj", "down_proj")]
+LEFT_ALONE = ["lm_head", "model.visual.blocks.0.attn.qkv", "model.visual.merger.linear_fc1", L + "0.mlp.shared_expert_gate",
+              L + "3.self_attn.indexer.index_qk_proj", L + "0.linear_attn.in_proj_a", L + "2.ple.key_proj",
+              L + "0.attn_hyper_connection.input_mix_weight_down", "model.language_model.hyper_connection_mixer.input_mix_weight_up"]
+
+
+def test_lora_targets_the_text_layers_only_and_both_arms_match():
+    pattern = CFG["grpo"]["lora"]["target_modules"]
+    assert pattern == CFG["sft"]["lora"]["target_modules"]
+    assert all(re.fullmatch(pattern, n) for n in ADAPTED) and not any(re.fullmatch(pattern, n) for n in LEFT_ALONE)
+
+
+def test_quotas_add_up_to_the_documented_split():
+    d = CFG["data"]
+    assert sum(d["train_quota"].values()) == 10_000 and d["val_size"] == 1_000
+    for name, spec in d["sources"].items():
+        assert spec.get("revision") or spec.get("sha256"), f"{name} is not pinned"
+
+
+def test_the_model_is_not_loaded_in_float32():
+    assert CFG["grpo"]["trainer"]["dtype"] == "bfloat16"          # TRL's default, float32, needs 227 GB for this model
+
+
+def test_every_trainer_key_exists_in_the_installed_trl():
+    trl = pytest.importorskip("trl")
+    from train_grpo import filter_kwargs
+    filter_kwargs(trl.AsyncGRPOConfig, CFG["grpo"]["trainer"], strict=True)
+    filter_kwargs(trl.SFTConfig, CFG["sft"]["train"], strict=True)

@@ -98,7 +98,6 @@ def test_sample_rft_rejects_nonpositive_k_and_concurrency(tmp_path):
 def test_sample_rft_end_to_end(tmp_path):
     """Fake vLLM with a reasoning parser: reasoning arrives in `reasoning_content`, answer in `content`."""
     from qwen4lab.data import make_example, to_training_row
-    from qwen4lab.answers import final_answer_text
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -134,5 +133,6 @@ def test_sample_rft_end_to_end(tmp_path):
     rows = [json.loads(l) for l in (d / "sft_rft.jsonl").open()]
     assert len(rows) == 5                                # only the 5 even (solvable) problems survive
     assert all(int(r["id"].split("-")[1]) % 2 == 0 for r in rows)
-    text = rows[0]["completion"][0]["content"]
-    assert text.startswith("<think>\nthinking about Q") and final_answer_text(text).endswith("\\boxed{7}")
+    answer = rows[0]["completion"][0]                    # thinking apart from the answer: the template adds the tags
+    assert answer["reasoning_content"].startswith("thinking about Q") and answer["content"].endswith("\\boxed{7}")
+    assert "<think>" not in answer["content"]

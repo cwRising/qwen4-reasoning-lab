@@ -1,27 +1,39 @@
-# Async GRPO with LoRA. Key names that appear in the official HF/TRL example are marked (doc).
-# Everything else is filtered against the installed AsyncGRPOConfig; dropped keys are printed.
+# Async GRPO with LoRA. Every trainer key below exists in TRL 1.20's AsyncGRPOConfig (tests/test_configs.py checks
+# them against an installed TRL; scripts/train_grpo.py --strict fails on a key the installed version ignores).
 model_id: Qwen/Qwen4-35B-A3B
+# Qwen's own tokenizer needs remote code, and TRL cannot tell its thinking from its answer (see rewards.py). The
+# conventional tokenizer Qwen ships next to it has the same chat template plus a response template, so it can.
+tokenizer: {repo: Qwen/Qwen4-35B-A3B, subfolder: tokenizer-compat}
 train_file: data/processed/train.jsonl
 output_dir: outputs/grpo
-reasoning_tags: {open: "<think>", close: "</think>"}      # confirm with scripts/check_template.py
+reasoning_tags: {open: "<think>", close: "</think>"}      # confirmed; the prompt already ends with the opening tag
+reward_weights: [1.0, 0.1]                               # correctness, format
 
-lora: {r: 16, alpha: 32, dropout: 0.0, target_modules: all-linear}
+# Attention, linear attention and the shared expert of the text model. Not touched: the 256 routed experts (fused 3-D
+# tensors, not nn.Linear), the sparse-attention indexer, the residual-stream gates and the vision tower, all of which
+# "all-linear" would have wrapped except the experts (scripts/inspect_model.py lists them).
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules: "model\\.language_model\\.layers\\.\\d+\\.(self_attn\\.[qkvo]_proj|linear_attn\\.(in_proj_qkv|in_proj_z|out_proj)|mlp\\.shared_expert\\.(gate|up|down)_proj)"
 
 trainer:
-  vllm_server_base_url: http://localhost:8000   # (doc)
-  max_staleness: 4                              # (doc)  -> vLLM needs --max-loras = max_staleness + 2
-  weight_sync_steps: 4                          # (doc)
-  save_strategy: steps                          # (doc)
-  save_steps: 25                                # (doc)
+  dtype: bfloat16                               # TRL's default is float32: 227 GB for this model
+  vllm_server_base_url: http://localhost:8000
+  max_staleness: 4                              # -> vLLM needs --max-loras = max_staleness + 2
+  weight_sync_steps: 4
+  save_strategy: steps
+  save_steps: 25
   learning_rate: 1.0e-5
-  token_budget: 8192                            # (doc) packing; lower it first if the trainer GPU OOMs
-  gradient_accumulation_steps: 6                # (doc)
-  gradient_checkpointing: true                  # (doc) default; required for a ~114 GB BF16 policy on 141 GB
-  max_inflight_tasks: 128                       # (doc)
-  queue_maxsize: 256                            # (doc)
+  token_budget: 8192                            # tokens per forward pass; lower it first if the trainer GPU OOMs
+  gradient_accumulation_steps: 6
+  gradient_checkpointing: true                  # required for a ~114 GB BF16 policy on 141 GB
+  max_concurrent_rollouts: 128
   num_generations: 8
   max_completion_length: 4096
-  reward_weights: [1.0, 0.1]                    # correctness, format
+  temperature: 1.0                              # Qwen4's recommended value; top-p/top-k would need extra server flags
+  chat_template_kwargs: {reasoning_effort: high}
   logging_steps: 1
   report_to: none
   seed: 3407

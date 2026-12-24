@@ -1,8 +1,7 @@
 import pytest
 
-from qwen4lab.answers import final_answer_text
 from qwen4lab.data import make_example
-from qwen4lab.rft import render_completion, select_rft, to_sft_row
+from qwen4lab.rft import select_rft, to_sft_row
 
 
 def s(pid, correct=True, fmt=True, trunc=False, finish="stop", reasoning="r"):
@@ -25,16 +24,13 @@ def test_max_pass_rate_skips_trivial_problems_and_caps_per_problem():
     assert select_rft(easy + hard, max_per_problem=1, seed=3) == select_rft(easy + hard, max_per_problem=1, seed=3)
 
 
-def test_rendered_completion_round_trips_through_the_grader():
-    text = render_completion("step 1\nstep 2", "So \\boxed{42}")
-    assert text.startswith("<think>\n") and "\n</think>\n\n" in text
-    assert final_answer_text(text) == "So \\boxed{42}"
-
-
-def test_to_sft_row_is_prompt_completion():
+def test_to_sft_row_keeps_thinking_out_of_the_answer():
+    # Qwen4's template writes <think>{reasoning_content}</think>{content}. Thinking inside `content` rendered as
+    # <think></think><think>...</think>answer, which would have trained the model on a broken format.
     ex = make_example(id="x", source="gsm8k", category="c", difficulty="d", kind="math", problem="1+1?", answer="2")
-    row = to_sft_row(ex, {"reasoning": "think", "content": "\\boxed{2}"})
-    assert row["prompt"][0]["role"] == "user" and row["completion"][0]["role"] == "assistant"
+    row = to_sft_row(ex, {"reasoning": "\nstep 1\n", "content": "\n\nSo \\boxed{2}"})
+    assert row["prompt"][0]["role"] == "user"
+    assert row["completion"] == [{"role": "assistant", "reasoning_content": "step 1", "content": "So \\boxed{2}"}]
 
 
 def test_select_rft_rejects_invalid_cap_and_pass_rate():

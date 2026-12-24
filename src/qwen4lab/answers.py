@@ -2,10 +2,11 @@
 
 Everything here is pure Python so it can be unit-tested without a GPU.
 
-NOTE on the reasoning delimiters: Qwen4 exposes thinking via its chat template
-(`reasoning_effort`). The exact delimiter tokens must be confirmed against the real
-template with `scripts/check_template.py` before training. They are configurable via
-`ReasoningFormat` and default to the Qwen3-style <think> ... </think>.
+Reasoning delimiters, confirmed on Qwen4's real chat template (scripts/check_template.py): thinking sits between
+<think> and </think>, and the generation prompt already ENDS with <think>. Raw model output therefore never
+contains the opening tag, and output without a closing tag is an unfinished thought, not a final answer. Servers
+with a reasoning parser (vLLM, llama.cpp, hosted APIs) strip the thinking instead, and then text without tags IS
+the final answer. `ReasoningFormat.prefilled` says which of the two a piece of text is.
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from typing import Iterator, Optional
 class ReasoningFormat:
     open_tag: str = "<think>"
     close_tag: str = "</think>"
+    prefilled: bool = False  # True for RAW output of a template whose prompt ends with the opening tag (Qwen4)
 
 
 DEFAULT_FMT = ReasoningFormat()
@@ -28,8 +30,9 @@ def split_reasoning(text: str, fmt: ReasoningFormat = DEFAULT_FMT) -> tuple[str,
 
     * close tag present  -> text after the LAST close tag is the final answer.
     * only open tag      -> thinking never finished (truncated): complete=False.
-    * no tags at all     -> whole text is the final answer (e.g. a reasoning parser
-                            already stripped thinking, or thinking was off).
+    * no tags at all     -> whole text is the final answer (a reasoning parser already stripped the
+                            thinking, or thinking was off) - unless fmt.prefilled, where it is raw
+                            output whose thinking never finished: complete=False.
     """
     if fmt.close_tag in text:
         head, _, tail = text.rpartition(fmt.close_tag)
@@ -37,6 +40,8 @@ def split_reasoning(text: str, fmt: ReasoningFormat = DEFAULT_FMT) -> tuple[str,
         return reasoning.strip(), tail.strip(), True
     if fmt.open_tag in text:
         return text.split(fmt.open_tag, 1)[1].strip(), "", False
+    if fmt.prefilled:
+        return text.strip(), "", False
     return "", text.strip(), True
 
 

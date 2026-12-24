@@ -12,16 +12,7 @@ import random
 from collections import defaultdict
 from numbers import Real
 
-from .answers import DEFAULT_FMT, ReasoningFormat
 from .prompts import build_messages
-
-
-def render_completion(reasoning: str, content: str, fmt: ReasoningFormat = DEFAULT_FMT) -> str:
-    """Assistant text with the reasoning block, laid out like Qwen3-style templates.
-
-    The exact whitespace must be confirmed with scripts/check_template.py (UNVERIFIED for Qwen4).
-    """
-    return f"{fmt.open_tag}\n{reasoning.strip()}\n{fmt.close_tag}\n\n{content.strip()}"
 
 
 def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: float = 1.0,
@@ -59,9 +50,14 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
     return out
 
 
-def to_sft_row(ex: dict, sample: dict, fmt: ReasoningFormat = DEFAULT_FMT) -> dict:
-    """TRL prompt-completion (conversational) row; loss is computed on the completion only."""
+def to_sft_row(ex: dict, sample: dict) -> dict:
+    """TRL prompt-completion (conversational) row; loss is computed on the completion only.
+
+    The thinking goes into `reasoning_content`, never into `content`: Qwen4's chat template writes
+    <think>{reasoning_content}</think>{content} itself, so tags inside `content` would train the model on
+    <think></think><think>...</think>, a shape it must never produce.
+    """
     return {"id": ex["id"], "source": ex["source"],
             "prompt": build_messages(ex),
-            "completion": [{"role": "assistant",
-                            "content": render_completion(sample["reasoning"], sample["content"], fmt)}]}
+            "completion": [{"role": "assistant", "reasoning_content": sample["reasoning"].strip(),
+                            "content": sample["content"].strip()}]}

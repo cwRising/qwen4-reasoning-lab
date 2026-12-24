@@ -33,7 +33,8 @@ async def sample_all(args, rows, fmt):
                 r = await client.chat.completions.create(
                     model=args.model, messages=build_messages(ex), temperature=args.temperature,
                     top_p=args.top_p, max_tokens=args.max_tokens,
-                    extra_body={"chat_template_kwargs": {"reasoning_effort": args.reasoning_effort}})
+                    extra_body={"top_k": args.top_k,
+                                "chat_template_kwargs": {"reasoning_effort": args.reasoning_effort}})
             except Exception:
                 return None
         ch = r.choices[0]
@@ -56,8 +57,10 @@ def main():
     ap.add_argument("--max-per-problem", type=int, default=1)
     ap.add_argument("--max-pass-rate", type=float, default=0.9)
     ap.add_argument("--reasoning-effort", default="high")
-    ap.add_argument("--temperature", type=float, default=0.8)
+    # The sampling Qwen recommends for Qwen4: self-samples should come from the policy that is evaluated.
+    ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--top-p", type=float, default=0.95)
+    ap.add_argument("--top-k", type=int, default=20)
     ap.add_argument("--max-tokens", type=int, default=8192)
     ap.add_argument("--concurrency", type=int, default=128)
     ap.add_argument("--limit", type=int, default=0)
@@ -78,7 +81,7 @@ def main():
         chosen = select_rft(samples, a.max_per_problem, a.max_pass_rate)
         with (d / out_name).open("w", encoding="utf-8") as f:
             for s in chosen:
-                f.write(json.dumps(to_sft_row(by_id[s["id"]], s, fmt), ensure_ascii=False) + "\n")
+                f.write(json.dumps(to_sft_row(by_id[s["id"]], s), ensure_ascii=False) + "\n")
         solved = len({s["id"] for s in samples if s["correct"]})
         print(f"{split}: {len(samples)} samples, {solved}/{len(rows)} problems solved, kept {len(chosen)} -> {d/out_name}")
 

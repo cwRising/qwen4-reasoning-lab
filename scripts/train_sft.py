@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""LoRA SFT with TRL.  UNTESTED ON GPU until the Gate-0 smoke test (see docs/research_plan.md).
+"""LoRA SFT with TRL (see docs/research_plan.md).
 
---dry-run checks the data file and prints one rendered example without importing torch/trl.
+--dry-run checks the data files without importing torch/trl.
+
+Status: data format, chat template, loss mask, config keys and LoRA targets are checked on CPU by training a tiny
+random-weight Qwen4-MoE for a few steps (scripts/cpu_training_check.py); the real model has not been trained yet.
 """
 import argparse
 import dataclasses
@@ -28,10 +31,13 @@ def check_rows(path, n=3):
     with open(path, encoding="utf-8") as f:
         for i, line in enumerate(f):
             r = json.loads(line)
-            assert r["prompt"][0]["role"] == "user" and r["completion"][0]["role"] == "assistant", f"row {i}"
+            answer = r["completion"][0]
+            assert r["prompt"][0]["role"] == "user" and answer["role"] == "assistant", f"row {i}"
+            assert answer.get("reasoning_content") and "<think>" not in answer["content"], \
+                f"row {i}: thinking belongs in reasoning_content (the chat template adds the tags)"
             rows.append(r)
     assert rows, f"{path} is empty - run scripts/sample_rft.py first"
-    print(f"{path}: {len(rows)} rows; first completion starts with: {rows[0]['completion'][0]['content'][:80]!r}")
+    print(f"{path}: {len(rows)} rows; first answer starts with: {rows[0]['completion'][0]['content'][:80]!r}")
     return rows
 
 
@@ -50,18 +56,16 @@ def main():
     import torch
     from datasets import load_dataset
     from peft import LoraConfig
-    from transformers import AutoModelForMultimodalLM, AutoProcessor
+    from transformers import AutoModelForMultimodalLM, AutoTokenizer
     from trl import SFTConfig, SFTTrainer
 
-    processor = AutoProcessor.from_pretrained(cfg["processor_id"])
-    tokenizer = getattr(processor, "tokenizer", processor)   # text-only training
+    tokenizer = AutoTokenizer.from_pretrained(cfg["tokenizer"]["repo"], subfolder=cfg["tokenizer"].get("subfolder", ""))
     # device_map="auto" spreads the ~114 GB BF16 weights over the visible GPUs (naive model parallel).
     model = AutoModelForMultimodalLM.from_pretrained(cfg["model_id"], dtype=torch.bfloat16, device_map="auto")
 
     l = cfg["lora"]
     peft_config = LoraConfig(r=l["r"], lora_alpha=l["alpha"], lora_dropout=l["dropout"],
-                             target_modules=l["target_modules"], exclude_modules=l.get("exclude_modules"),
-                             task_type="CAUSAL_LM")
+                             target_modules=l["target_modules"], task_type="CAUSAL_LM")
     args = SFTConfig(output_dir=cfg["output_dir"], **filter_kwargs(SFTConfig, cfg["train"], a.strict))
     ds = load_dataset("json", data_files={"train": cfg["train_file"], "val": cfg["val_file"]})
     trainer = SFTTrainer(model=model, args=args, train_dataset=ds["train"], eval_dataset=ds["val"],
