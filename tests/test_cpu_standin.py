@@ -40,14 +40,25 @@ def test_answers_and_log_probs_come_from_the_named_adapter(tmp_path):
 
     for name in adapters:
         post("/v1/load_lora_adapter", lora_name=name, lora_path=str(tmp_path / name))
+    # Together: repeated and different prompts, of different lengths, stopping at different times.
+    prompts = [[3, 7, 11, 2]] * 3 + [[9, 1]] * 3 + [[5]]
     for name, model in adapters.items():
-        prompt = [3, 7, 11, 2]
-        answer = post("/v1/completions", model=name, prompt=prompt, max_tokens=6, temperature=0.7, logprobs=3)["choices"][0]
-        with torch.no_grad():
-            logits = model(torch.tensor([prompt + answer["token_ids"]])).logits[0].float()
-        expected = torch.log_softmax(logits / 0.7, -1)
-        assert answer["logprobs"]["token_logprobs"] == pytest.approx(
-            [float(expected[len(prompt) - 1 + i, t]) for i, t in enumerate(answer["token_ids"])], abs=1e-4)
+        asked = [dict(prompt=p, max_tokens=4 + i, temperature=0.7, logprobs=3, stop_token_ids=[4, 8, 15, 16]) for i, p in enumerate(prompts)]
+        with engine.in_use:
+            engine.model.set_adapter(name)
+            answers = engine.generate(asked)
+        answers.append(post("/v1/completions", model=name, prompt=[3, 7, 11, 2], max_tokens=6, temperature=0.7, logprobs=3)["choices"][0])
+        answers[-1] |= answers[-1]["logprobs"]
+        asked.append({"prompt": [3, 7, 11, 2], "max_tokens": 6, "stop_token_ids": []})
+        for r, answer in zip(asked, answers):
+            tokens = answer["token_ids"]
+            with torch.no_grad():
+                logits = model(torch.tensor([r["prompt"] + tokens])).logits[0].float()
+            expected = torch.log_softmax(logits / 0.7, -1)
+            assert answer["token_logprobs"] == pytest.approx([float(expected[len(r["prompt"]) - 1 + i, t]) for i, t in enumerate(tokens)], abs=1e-4)
+            stopped = tokens[-1] in r["stop_token_ids"]
+            assert answer["finish_reason"] == ("stop" if stopped else "length") and (stopped or len(tokens) == r["max_tokens"])
+            assert not set(tokens[:-1]) & set(r["stop_token_ids"])
 
     post("/v1/unload_lora_adapter", lora_name="v1")
     with pytest.raises(urllib.error.HTTPError, match="404"):       # an error, never another adapter's answer

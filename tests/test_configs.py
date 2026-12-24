@@ -62,3 +62,22 @@ def test_an_unquoted_yaml_off_cannot_train_the_wrong_mode():
     assert cfg["trainer"]["chat_template_kwargs"]["reasoning_effort"] is False       # YAML 1.1
     with pytest.raises(SystemExit, match="--train-mode"):
         trains_thinking(cfg)
+
+
+def test_grpo_ends_when_nearly_every_group_has_equal_rewards():
+    transformers = pytest.importorskip("transformers")
+    from types import SimpleNamespace
+
+    from train_grpo import stop_when_nothing_to_learn
+
+    def stops_at(shares):
+        callback, control = stop_when_nothing_to_learn(), transformers.TrainerControl()
+        for step, share in enumerate(shares, 1):
+            for logs in ({"frac_zero_std_groups": share}, {"loss": 0.1}, None):        # only the first kind counts
+                callback.on_log(None, SimpleNamespace(global_step=step), control, logs=logs)
+            if control.should_training_stop:
+                return step
+
+    assert stops_at([0.95] * 9) == 5
+    assert stops_at([0.95] * 4 + [0.5] + [1.0] * 9) == 10          # the count starts again after a step with something to learn
+    assert stops_at([0.6] * 50) is None

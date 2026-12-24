@@ -2,8 +2,8 @@
 """Run the real GRPO training loop on a CPU, on a task a small model can learn, and check that it learns.
 
     pip install torch transformers trl peft datasets aiohttp matplotlib
-    python scripts/cpu_grpo_check.py --out runs/cpu-grpo                 # about half an hour on 4 cores
-    python scripts/cpu_grpo_check.py --out runs/try --updates 2          # does it run at all: a few minutes
+    python scripts/cpu_grpo_check.py --out runs/cpu-grpo                 # about 15 minutes on 4 cores
+    python scripts/cpu_grpo_check.py --out runs/try --updates 2          # does it run at all
 
 .github/workflows/training-check.yml runs it on GitHub's machines whenever the training code changes.
 
@@ -11,13 +11,16 @@ scripts/train_grpo.py runs as it is: TRL's AsyncGRPOTrainer, this repository's r
 adapters published to the server while it generates, a checkpoint and the log at the end. Only three things differ:
 
   * the model is Qwen3-0.6B, from the same family and with the same thinking tags, in the direct mode;
-  * the task is adding two 2-digit numbers in at most 48 tokens. The model can add, but it often writes too much and is cut
-    off, so about half of its answers earn nothing at first. What there is to learn is a shorter right answer;
+  * the task is adding two 2-digit numbers in at most 48 tokens. The model can add, but it writes too much and is cut off, so
+    most of its answers earn nothing at first. What there is to learn is a shorter right answer;
   * two parts that need a GPU run on the CPU: vLLM (cpu_vllm_standin.py: same HTTP API, real sampling and log-probabilities)
     and FlashAttention (below).
 
 It shows that rollouts, rewards, loss, adapter sync, checkpoints and logging work together and that the reward goes up. It says
 nothing about how well Qwen4 will learn.
+
+The learning rate is a fifth of a usual one on purpose. At 1e-4 the first update already lifts this easy task from 25% to over
+80% right; then nearly every group of 8 answers is all right, TRL drops such groups, and the next update waits for a mixed one.
 """
 import argparse
 import json
@@ -35,7 +38,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
 MODEL, REVISION = "Qwen/Qwen3-0.6B", "c1899de289a04d12100db370d81485cdf75e47ca"
-KEPT = ("step", "rewards/correctness_reward/mean", "rewards/format_reward/mean", "completions/mean_length", "completions/clipped_ratio",
+MAX_TOKENS = 48
+KEPT = ("step", "rewards/correctness_reward/mean", "rewards/format_reward/mean", "completions/mean_length", "completions/clipped_ratio", "frac_zero_std_groups",
         "sampling/sampling_logp_difference/mean", "sampling/sampling_logp_difference/max", "sampling/masked_mean", "entropy", "loss",
         "sample/staleness_mean", "batch/samples_per_step", "num_tokens")
 LORA = r"model\.layers\.\d+\.(self_attn\.[qkvo]_proj|mlp\.(gate|up|down)_proj)"
@@ -65,15 +69,16 @@ def write_inputs(work: Path, model_path: str, port: int, a) -> Path:
     pairs = [(x, y) for x in range(10, 100) for y in range(10, 100)]
     rows = [make_example(id=f"sum-{x}-{y}", source="sums", category="addition", difficulty="two_digits", kind="math",
                          problem=f"What is {x} + {y}?", answer=str(x + y)) for x, y in rng.sample(pairs, 2000)]
-    (work / "sums.jsonl").write_text("".join(json.dumps(r | {"prompt": build_messages(r)}) + "\n" for r in rows))
+    # answer_cap, as from sample_rft.py --shorten: no tighter than the token limit here, but TRL has to hand it to the rewards
+    (work / "sums.jsonl").write_text("".join(json.dumps(r | {"prompt": build_messages(r), "answer_cap": MAX_TOKENS}) + "\n" for r in rows))
     cfg = yaml.safe_load((ROOT / "configs/grpo.yaml").read_text())
     cfg |= {"model_id": model_path, "tokenizer": {"repo": model_path}, "train_file": str(work / "sums.jsonl"), "output_dir": str(work / "grpo")}
     cfg["lora"]["target_modules"] = LORA
     cfg["trainer"] |= {
         "vllm_server_base_url": f"http://127.0.0.1:{port}", "use_cpu": True, "bf16": False, "dtype": "float32", "gradient_checkpointing": False,
-        "chat_template_kwargs": {"reasoning_effort": "high", "enable_thinking": False}, "max_completion_length": 48,
+        "chat_template_kwargs": {"reasoning_effort": "high", "enable_thinking": False}, "max_completion_length": MAX_TOKENS,
         "max_steps": a.updates, "save_steps": a.updates, "weight_sync_steps": 1, "max_staleness": 2, "learning_rate": a.lr,
-        "token_budget": a.token_budget, "gradient_accumulation_steps": 1, "max_concurrent_rollouts": 32}
+        "token_budget": a.token_budget, "gradient_accumulation_steps": 2, "max_concurrent_rollouts": 32}
     (work / "grpo.yaml").write_text(yaml.safe_dump(cfg))
     return work / "grpo.yaml"
 
@@ -85,9 +90,9 @@ def get(port: int, path: str):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--updates", type=int, default=40)
-    ap.add_argument("--lr", type=float, default=1e-4)
-    ap.add_argument("--token-budget", type=int, default=1536)
+    ap.add_argument("--updates", type=int, default=12)
+    ap.add_argument("--lr", type=float, default=2e-5)
+    ap.add_argument("--token-budget", type=int, default=768, help="per backward pass; two make an update")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--threads", type=int, default=2, help="for each of the two processes")
     ap.add_argument("--out", type=Path, required=True)
@@ -121,10 +126,11 @@ def main():
     state = work / "grpo/trainer_state.json"
     log = [h for h in json.loads(state.read_text())["log_history"] if "rewards/correctness_reward/mean" in h]
     right, tokens = ([h[k] for h in log] for k in ("rewards/correctness_reward/mean", "completions/mean_length"))
-    n = max(1, len(log) // 8)
+    n = max(1, len(log) // 6)
     first, last = sum(right[:n]) / n, sum(right[-n:]) / n
-    assert len(log) == a.updates, f"{len(log)} of {a.updates} updates logged a reward"
-    assert (work / "grpo/final_adapter/adapter_model.safetensors").exists() and (work / f"grpo/checkpoint-{a.updates}").exists()
+    solved = log[-1]["frac_zero_std_groups"] >= 0.9           # then train_grpo.py may have ended the run early
+    assert len(log) == a.updates or solved, f"{len(log)} of {a.updates} updates logged a reward"
+    assert (work / "grpo/final_adapter/adapter_model.safetensors").exists() and (solved or (work / f"grpo/checkpoint-{a.updates}").exists())
     adapters = sorted((k for k in served if k.startswith("trl-policy-v")), key=lambda k: int(k.rsplit("v", 1)[1]))
     assert len(adapters) > 1 or a.updates < 10, f"the server answered with {list(served)}: new adapters never reached it"
     a.out.mkdir(parents=True, exist_ok=True)
@@ -142,7 +148,7 @@ def main():
     print("HISTORY", json.dumps(history))
     print(f"{len(log)} updates, {len(adapters)} adapters served; right answers {first:.0%} -> {last:.0%}, "
           f"tokens per answer {sum(tokens[:n]) / n:.0f} -> {sum(tokens[-n:]) / n:.0f}")
-    if a.updates >= 30:
+    if a.updates >= 10:
         assert last - first >= 0.2, "the reward did not rise: the loop runs but does not learn"
     print("GRPO loop OK")
 

@@ -80,36 +80,44 @@ class Engine(threading.Thread):
 
     @torch.inference_mode()
     def generate(self, requests: list[dict]) -> list[dict]:
-        n, longest = len(requests), max(len(r["prompt"]) for r in requests)
-        ids, mask = torch.zeros(n, longest, dtype=torch.long), torch.zeros(n, longest, dtype=torch.long)
-        for row, r in enumerate(requests):                     # padded on the left
-            ids[row, longest - len(r["prompt"]):] = torch.tensor(r["prompt"])
-            mask[row, longest - len(r["prompt"]):] = 1
+        prompts = sorted({tuple(r["prompt"]) for r in requests})      # the answers of a GRPO group share theirs: read it once
+        ids, mask = (torch.zeros(len(prompts), max(map(len, prompts)), dtype=torch.long) for _ in range(2))
+        for row, prompt in enumerate(prompts):                        # padded on the left
+            ids[row, -len(prompt):], mask[row, -len(prompt):] = torch.tensor(prompt), 1
         position = (mask.cumsum(-1) - 1).clamp(min=0)
+        step = self.model(input_ids=ids, attention_mask=mask, position_ids=position, use_cache=True, logits_to_keep=1)
+        copies = torch.tensor([prompts.index(tuple(r["prompt"])) for r in requests])
+        past, logits, mask, position = step.past_key_values, step.logits[copies, -1], mask[copies], position[copies, -1:]
+        past.batch_select_indices(copies)
+
         stop = [set(r.get("stop_token_ids") or []) for r in requests]
         temperature = torch.tensor([[r.get("temperature", 1.0)] for r in requests])
+        n_top = max(1, max(r.get("logprobs") or 0 for r in requests))
         out = [{"token_ids": [], "token_logprobs": [], "top_logprobs": [], "finish_reason": "length"} for _ in requests]
-        live, past = set(range(n)), None
-        for _ in range(max(r["max_tokens"] for r in requests)):
-            step = self.model(input_ids=ids, attention_mask=mask, position_ids=position, past_key_values=past, use_cache=True,
-                              logits_to_keep=1)
-            logprobs = torch.log_softmax(step.logits[:, -1].float() / temperature, dim=-1)
+        rows = list(range(len(requests)))                             # the request each row of the batch belongs to
+        while True:
+            logprobs = torch.log_softmax(logits.float() / temperature[rows], dim=-1)
             token = torch.multinomial(logprobs.exp(), 1)
-            top, top_ids = logprobs.topk(max(1, max(r.get("logprobs") or 0 for r in requests)), dim=-1)
-            for row in list(live):
-                t, r = int(token[row]), requests[row]
-                out[row]["token_ids"].append(t)
-                out[row]["token_logprobs"].append(float(logprobs[row, t]))
-                out[row]["top_logprobs"].append({f"token_id:{i}": v for i, v in zip(top_ids[row].tolist(), top[row].tolist())})
+            top, top_ids = logprobs.topk(n_top, dim=-1)
+            going = []
+            for i, row in enumerate(rows):
+                t, o = int(token[i]), out[row]
+                o["token_ids"].append(t)
+                o["token_logprobs"].append(float(logprobs[i, t]))
+                o["top_logprobs"].append({f"token_id:{k}": v for k, v in zip(top_ids[i].tolist(), top[i].tolist())})
                 if t in stop[row]:
-                    out[row]["finish_reason"] = "stop"
-                if t in stop[row] or len(out[row]["token_ids"]) == r["max_tokens"]:
-                    live.remove(row)
-            if not live:
-                break
-            ids, past = token, step.past_key_values
-            mask, position = torch.cat([mask, torch.ones(n, 1, dtype=torch.long)], dim=1), position[:, -1:] + 1
-        return out
+                    o["finish_reason"] = "stop"
+                elif len(o["token_ids"]) < requests[row]["max_tokens"]:
+                    going.append(i)
+            if not going:
+                return out
+            if len(going) < len(rows):                                # finished answers leave the batch
+                rows = [rows[i] for i in going]
+                past.batch_select_indices(torch.tensor(going))
+                token, mask, position = token[going], mask[going], position[going]
+            mask, position = torch.cat([mask, torch.ones(len(rows), 1, dtype=torch.long)], dim=1), position + 1
+            step = self.model(input_ids=token, attention_mask=mask, position_ids=position, past_key_values=past, use_cache=True)
+            past, logits = step.past_key_values, step.logits[:, -1]
 
 
 def make_handler(engine: Engine, max_model_len: int):

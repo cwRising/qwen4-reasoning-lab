@@ -108,6 +108,23 @@ def check_reward_path(tokenizer, correctness, cfg):
             raise SystemExit(f"reward path is wrong for a {name}: earned {r}")
 
 
+def stop_when_nothing_to_learn(share: float = 0.9, updates: int = 5):
+    """TRL drops every group whose answers all earn the same. Once nearly all do, each update waits for the few that do not, and two
+    GPUs are paid for waiting. End the run instead; main() then saves the adapter and the log as usual."""
+    from transformers import TrainerCallback
+
+    class Stop(TrainerCallback):
+        in_a_row = 0
+
+        def on_log(self, args, state, control, logs=None, **_):
+            if "frac_zero_std_groups" in (logs or {}):
+                self.in_a_row = self.in_a_row + 1 if float(logs["frac_zero_std_groups"]) >= share else 0
+                if self.in_a_row == updates:
+                    print(f"step {state.global_step}: {updates} updates in a row, at least {share:.0%} of the groups had equal rewards. Stopping.")
+                    control.should_training_stop = True
+    return Stop()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/grpo.yaml")
@@ -150,7 +167,7 @@ def main():
     args = AsyncGRPOConfig(output_dir=cfg["output_dir"], **tr)
     ds = load_dataset("json", data_files=cfg["train_file"], split="train")
     trainer = AsyncGRPOTrainer(model=cfg["model_id"], args=args, reward_funcs=reward_funcs, train_dataset=ds,
-                               processing_class=tokenizer, peft_config=peft_config)
+                               processing_class=tokenizer, peft_config=peft_config, callbacks=[stop_when_nothing_to_learn()])
     trainer.train()   # log must contain "Adapter-only vLLM sync enabled" (per the TRL/HF write-up)
     trainer.save_model(cfg["output_dir"] + "/final_adapter")
     # <output_dir>/trainer_state.json: the per-step log (correctness reward, completion length, ...) that
