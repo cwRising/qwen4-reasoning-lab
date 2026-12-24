@@ -2,8 +2,6 @@
 
 <img src="assets/banner.svg" width="100%" alt="Qwen4 Reasoning Lab：用可验证奖励微调 Qwen4-35B-A3B，以配对统计和经过审计的判分程序衡量效果">
 
-[![tests](https://github.com/cwRising/qwen4-reasoning-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/cwRising/qwen4-reasoning-lab/actions/workflows/tests.yml)
-[![training check](https://github.com/cwRising/qwen4-reasoning-lab/actions/workflows/training-check.yml/badge.svg)](https://github.com/cwRising/qwen4-reasoning-lab/actions/workflows/training-check.yml)
 [![grader audit](https://img.shields.io/badge/grader%20audit-44%2C986%20of%2044%2C986-2ea44f)](results/verifier-audit/RESULTS.md)
 [![test-set overlap](https://img.shields.io/badge/test--set%20overlap-206%20rows%20removed-2ea44f)](results/data-audit/summary.json)
 [![model](https://img.shields.io/badge/model-Qwen4--35B--A3B-7c3aed)](https://huggingface.co/Qwen/Qwen4-35B-A3B)
