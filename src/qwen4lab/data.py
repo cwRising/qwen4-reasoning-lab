@@ -147,6 +147,28 @@ def decontaminate(train: list[dict], test_sets: dict[str, list[dict]], n: int = 
     return kept, dropped
 
 
+def overlap_report(train: list[dict], test_sets: dict[str, list[dict]], n: int = 13) -> dict:
+    """Which train rows `decontaminate` would drop, and why: ids, exact repeats of a test problem, rows that only
+    share an n-gram, and the count per test set (a row can overlap more than one)."""
+    texts = [norm_text(r["problem"]) for r in train]
+    hashes = [text_hash(r["problem"]) for r in train]
+    hit, exact, by_set = [False] * len(train), [False] * len(train), {}
+    for name, rows in test_sets.items():
+        test_hashes = {text_hash(r["problem"]) for r in rows}
+        flags = overlap_flags([norm_text(r["problem"]) for r in rows], texts, n)
+        found = 0
+        for i, (h, flag) in enumerate(zip(hashes, flags)):
+            same = h in test_hashes
+            exact[i] |= same
+            if same or flag:
+                hit[i] = True
+                found += 1
+        if found:
+            by_set[name] = found
+    return {"ids": [r["id"] for r, x in zip(train, hit) if x], "exact": sum(exact),
+            "ngram_only": sum(hit) - sum(exact), "by_test_set": by_set}
+
+
 def _check_count(name: str, value: int) -> None:
     # bool is an int subclass (True would silently mean 1), and a negative
     # count slices from the end instead of failing, corrupting the split.

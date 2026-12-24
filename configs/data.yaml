@@ -1,18 +1,19 @@
-# Dataset sources. IDs marked (verified) were confirmed to exist while writing this repo;
-# (unverified) must be checked on first run -- scripts/prepare_data.py fails loudly if a load fails.
+# Training data: official TRAIN splits only, each pinned to a revision or a sha256. The test sets are pinned in
+# scripts/fetch_eval_sets.py. Row counts are from the first real run (results/data-audit/).
 seed: 3407
 
 sources:
-  gsm8k_train:   {path: openai/gsm8k, name: main, split: train}                          # (verified) 7,473 rows
-  gsm8k_test:    {path: openai/gsm8k, name: main, split: test}                           # (verified) 1,319 rows
-  math_train:    {path: DigitalLearningGmbH/MATH-lighteval, split: train}                # (verified) 7,500 rows
-  math500_test:  {path: HuggingFaceH4/MATH-500, split: test}                             # (verified) 500 rows
-  arc_train:     {path: allenai/ai2_arc, name: ARC-Challenge, split: train}              # (unverified here)
-  arc_test:      {path: allenai/ai2_arc, name: ARC-Challenge, split: test}               # (unverified here)
-  logiqa_train:  {path: lucasmccabe/logiqa, split: train}                                # (unverified) check license
-  logiqa_test:   {path: lucasmccabe/logiqa, split: test}                                 # (unverified) check license
+  gsm8k_train:   {path: openai/gsm8k, name: main, split: train, revision: 740312add88f781978c0658806c59bc2815b9866}              # 7,473 rows
+  math_train:    {path: DigitalLearningGmbH/MATH-lighteval, split: train, revision: 0530c78699ea5e8eb5530600900e1f328b48acad}   # 7,500 rows
+  arc_train:     {path: allenai/ai2_arc, name: ARC-Challenge, split: train, revision: 210d026faf9955653af8916fad021475a3f00453}  # 1,119 rows
+  # LogiQA comes from its original repository: the Hugging Face copy (lucasmccabe/logiqa) is a loading script, which
+  # datasets >= 4 refuses to run. Neither copy states a license; the rows are used locally and never redistributed.
+  logiqa_train:                                                                               # 7,376 rows
+    url: https://raw.githubusercontent.com/lgw863/LogiQA-dataset/master/Train.txt
+    file: logiqa_Train.txt
+    sha256: 7d5bb1f58278e33b395744cd2ad8d7600faa0b3c4d615c659a44ec1181d759fa
 
-# Draw from official TRAIN splits only. Total = 9,000 train + 1,000 val = 10,000 (as planned).
-train_quota: {gsm8k: 2700, math: 4000, arc: 1100, logiqa: 1200}
+# Rows drawn per pool, validation included: 10,000 in total = 9,000 train + 1,000 val.
+train_quota: {gsm8k: 3000, math: 4500, arc: 1100, logiqa: 1400}
 val_size: 1000
 decontam_ngram: 13
