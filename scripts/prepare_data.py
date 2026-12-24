@@ -81,7 +81,8 @@ def main():
 
     train, val, report = build_train_val(pools, cfg["train_quota"], cfg["val_size"], cfg["seed"])
     files = {"train.jsonl": write_jsonl(out / "train.jsonl", map(to_training_row, train)),
-             "val.jsonl": write_jsonl(out / "val.jsonl", map(to_training_row, val))}
+             "val.jsonl": write_jsonl(out / "val.jsonl", map(to_training_row, val)),
+             "eval_val.jsonl": write_jsonl(out / "eval_val.jsonl", val)}         # for scripts/select_checkpoint.py
     manifest = {"seed": cfg["seed"], "ngram": n, "sources": cfg["sources"], "pools": stats, "split_report": report,
                 "n_train": len(train), "n_val": len(val), "n_test": {k: len(v) for k, v in tests.items()},
                 "test_sha256": {p.name: sha256_file(p) for p in paths.values()}, "sha256": files}

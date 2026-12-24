@@ -121,10 +121,12 @@ async def evaluate_set(a, chat, fmt, name, rows, out: Path) -> list[dict]:
     wanted_set = set(wanted)
     done = {}
     if a.resume and path.exists():
-        for r in load_jsonl(path):
-            key = (r["id"], r["sample"])
-            if key in wanted_set and not is_request_error(r):
-                done[key] = r
+        old = load_jsonl(path)
+        extra = sum((r["id"], r["sample"]) not in wanted_set for r in old)
+        if extra:  # rewriting the file below would throw away answers already paid for
+            raise SystemExit(f"{path} holds {extra} answers that this command does not ask for (a smaller --limit or "
+                             "--n-samples, or other data): use another --out")
+        done = {(r["id"], r["sample"]): r for r in old if not is_request_error(r)}
         print(f"{name}: resuming, {len(done)}/{len(wanted)} samples already done")
     write_jsonl(path, done.values())  # drop stale/errored records before appending new ones
 

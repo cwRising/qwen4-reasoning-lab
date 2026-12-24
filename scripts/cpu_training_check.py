@@ -78,7 +78,7 @@ def main():
     for i in range(8):
         ex = make_example(id=f"x{i}", source="gsm8k", category="c", difficulty="d", kind="math",
                           problem=f"What is {i}+{i}?", answer=str(2 * i))
-        sample = {"reasoning": f"{i} plus {i} is {2 * i}.", "content": f"The answer is \\boxed{{{2 * i}}}."}
+        sample = {"reasoning": f"{i} plus {i} is {2 * i}.", "output": f"The answer is \\boxed{{{2 * i}}}."}
         rows.append(to_sft_row(ex, sample, think=i % 2 == 0))               # both modes, alternating
     ds = Dataset.from_list([{k: r[k] for k in ("prompt", "completion", "chat_template_kwargs")} for r in rows])
 

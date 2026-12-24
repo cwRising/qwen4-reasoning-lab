@@ -32,8 +32,11 @@ def test_quotas_add_up_to_the_documented_split():
         assert spec.get("revision") or spec.get("sha256"), f"{name} is not pinned"
 
 
-def test_the_model_is_not_loaded_in_float32():
-    assert CFG["grpo"]["trainer"]["dtype"] == "bfloat16"          # TRL's default, float32, needs 227 GB for this model
+def test_costly_trl_defaults_are_overridden():
+    t = CFG["grpo"]["trainer"]
+    assert t["dtype"] == "bfloat16"                               # default float32: 227 GB for this model
+    assert 0 < t["max_steps"] <= 300                              # default: three epochs, about 100 GPU-hours
+    assert t["max_steps"] % t["save_steps"] == 0                  # the last step is a checkpoint that can be chosen
 
 
 def test_every_trainer_key_exists_in_the_installed_trl():

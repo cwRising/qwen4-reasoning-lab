@@ -15,12 +15,26 @@ from numbers import Real
 from .prompts import build_messages
 
 
+def pass_rates(samples: list[dict]) -> dict[str, float]:
+    """Share of each problem's samples that are correct."""
+    by_id: dict[str, list[bool]] = defaultdict(list)
+    for s in samples:
+        by_id[s["id"]].append(bool(s["correct"]))
+    return {pid: sum(ok) / len(ok) for pid, ok in by_id.items()}
+
+
+def grpo_prompt_ids(rates: dict[str, float]) -> set[str]:
+    """Problems solved sometimes: the only ones whose groups of samples carry a relative reward."""
+    return {pid for pid, rate in rates.items() if 0 < rate < 1}
+
+
 def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: float = 1.0,
-               seed: int = 0) -> list[dict]:
-    """samples: dicts with id, correct, format_ok, thinking_truncated, finish_reason, reasoning, content.
+               seed: int = 0, rates: dict[str, float] | None = None) -> list[dict]:
+    """samples: records of evaluation.run_eval with their reasoning kept.
 
     * only correct + well-formatted + non-truncated samples are eligible;
-    * problems solved in more than `max_pass_rate` of attempts are skipped (little to learn from);
+    * problems solved in more than `max_pass_rate` of attempts are skipped (little to learn from). `rates` gives the
+      pass rates of the mode being trained when the samples come from another one;
     * up to `max_per_problem` eligible samples are drawn at random (not 'shortest', which would bias
       the tuned model toward shorter thinking).
     """
@@ -37,11 +51,11 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
     by_id: dict[str, list[dict]] = defaultdict(list)
     for s in samples:
         by_id[s["id"]].append(s)
+    rates = pass_rates(samples) if rates is None else rates
     out = []
     for pid in sorted(by_id):
         group = by_id[pid]
-        pass_rate = sum(bool(s["correct"]) for s in group) / len(group)
-        if pass_rate > max_pass_rate:
+        if rates[pid] > max_pass_rate:
             continue
         ok = [s for s in group if s["correct"] and s["format_ok"] and not s["thinking_truncated"]
               and s.get("finish_reason") == "stop" and s.get("reasoning")]
@@ -60,7 +74,7 @@ def to_sft_row(ex: dict, sample: dict, think: bool = True) -> dict:
     <think>{reasoning_content}</think>{content} itself, so tags inside `content` would train the model on
     <think></think><think>...</think>, a shape it must never produce.
     """
-    answer = {"role": "assistant", "content": sample["content"].strip()}
+    answer = {"role": "assistant", "content": sample["output"].strip()}
     if think:
         answer["reasoning_content"] = sample["reasoning"].strip()
     return {"id": ex["id"], "source": ex["source"], "prompt": build_messages(ex), "completion": [answer],

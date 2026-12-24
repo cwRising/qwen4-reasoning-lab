@@ -15,6 +15,7 @@ loop itself has not run on a GPU yet.
 import argparse
 import dataclasses
 import json
+from pathlib import Path
 
 import yaml
 
@@ -98,15 +99,19 @@ def check_reward_path(tokenizer, correctness, cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/grpo.yaml")
+    ap.add_argument("--train-file", default="", help="instead of the config's; train.jsonl works before any sampling")
     ap.add_argument("--max-steps", type=int, default=-1, help="use 20 for the Gate-0 smoke test")
     ap.add_argument("--strict", action="store_true", help="fail on config keys the installed TRL doesn't know")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--check-tokenizer", action="store_true")
     a = ap.parse_args()
     cfg = yaml.safe_load(open(a.config))
+    cfg["train_file"] = a.train_file or cfg["train_file"]
 
+    if not Path(cfg["train_file"]).exists():
+        raise SystemExit(f"{cfg['train_file']} is missing: run scripts/sample_rft.py, or pass --train-file")
     rows = [json.loads(l) for l in open(cfg["train_file"], encoding="utf-8")]
-    assert rows, "empty train file - run scripts/prepare_data.py"
+    assert rows, f"{cfg['train_file']} is empty"
     check_rewards_on_rows(cfg, rows[:50])
     print(f"{len(rows)} training rows OK; reward sanity checks passed; weights={cfg['reward_weights']}")
     if a.dry_run:

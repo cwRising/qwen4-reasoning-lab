@@ -1,12 +1,12 @@
 import pytest
 
 from qwen4lab.data import make_example
-from qwen4lab.rft import select_rft, to_sft_row
+from qwen4lab.rft import grpo_prompt_ids, pass_rates, select_rft, to_sft_row
 
 
 def s(pid, correct=True, fmt=True, trunc=False, finish="stop", reasoning="r"):
     return {"id": pid, "correct": correct, "format_ok": fmt, "thinking_truncated": trunc,
-            "finish_reason": finish, "reasoning": reasoning, "content": "\\boxed{1}"}
+            "finish_reason": finish, "reasoning": reasoning, "output": "\\boxed{1}"}
 
 
 def test_select_only_verified_complete_samples():
@@ -24,15 +24,25 @@ def test_max_pass_rate_skips_trivial_problems_and_caps_per_problem():
     assert select_rft(easy + hard, max_per_problem=1, seed=3) == select_rft(easy + hard, max_per_problem=1, seed=3)
 
 
+def test_the_trained_modes_pass_rates_decide_what_is_kept():
+    # Answers come from the thinking mode, which solves everything; the mode being trained solves a always, b sometimes, c never.
+    taught = [s(p) for p in "abc" for _ in range(4)]
+    trained = [s("a")] * 4 + [s("b"), s("b", correct=False)] * 2 + [s("c", correct=False)] * 4
+    rates = pass_rates(trained)
+    assert rates == {"a": 1.0, "b": 0.5, "c": 0.0}
+    assert [r["id"] for r in select_rft(taught, max_pass_rate=0.9, rates=rates)] == ["b", "c"]
+    assert grpo_prompt_ids(rates) == {"b"}                         # equal rewards in a group carry no signal
+
+
 def test_to_sft_row_keeps_thinking_out_of_the_answer():
     # Qwen4's template writes <think>{reasoning_content}</think>{content}. Thinking inside `content` rendered as
     # <think></think><think>...</think>answer, which would have trained the model on a broken format.
     ex = make_example(id="x", source="gsm8k", category="c", difficulty="d", kind="math", problem="1+1?", answer="2")
-    row = to_sft_row(ex, {"reasoning": "\nstep 1\n", "content": "\n\nSo \\boxed{2}"})
+    row = to_sft_row(ex, {"reasoning": "\nstep 1\n", "output": "\n\nSo \\boxed{2}"})
     assert row["prompt"][0]["role"] == "user"
     assert row["completion"] == [{"role": "assistant", "reasoning_content": "step 1", "content": "So \\boxed{2}"}]
     assert row["chat_template_kwargs"] == {"reasoning_effort": "high"}
-    off = to_sft_row(ex, {"reasoning": "step 1", "content": "So \\boxed{2}"}, think=False)          # the answer alone
+    off = to_sft_row(ex, {"reasoning": "step 1", "output": "So \\boxed{2}"}, think=False)          # the answer alone
     assert off["completion"] == [{"role": "assistant", "content": "So \\boxed{2}"}]
     assert off["chat_template_kwargs"] == {"reasoning_effort": "off"}
 

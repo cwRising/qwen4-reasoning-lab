@@ -4,7 +4,7 @@ model_id: Qwen/Qwen4-35B-A3B
 # Qwen's own tokenizer needs remote code, and TRL cannot tell its thinking from its answer (see rewards.py). The
 # conventional tokenizer Qwen ships next to it has the same chat template plus a response template, so it can.
 tokenizer: {repo: Qwen/Qwen4-35B-A3B, subfolder: tokenizer-compat}
-train_file: data/processed/train.jsonl
+train_file: data/processed/grpo_prompts.jsonl             # from scripts/sample_rft.py: problems solved only sometimes
 output_dir: outputs/grpo
 reasoning_tags: {open: "<think>", close: "</think>"}      # confirmed; the prompt already ends with the opening tag
 reward_weights: [1.0, 0.1]                               # correctness, format
@@ -20,6 +20,7 @@ lora:
 
 trainer:
   dtype: bfloat16                               # TRL's default is float32: 227 GB for this model
+  max_steps: 300                                # TRL's default is three passes over the data, whatever they cost
   vllm_server_base_url: http://localhost:8000
   max_staleness: 4                              # -> vLLM needs --max-loras = max_staleness + 2
   weight_sync_steps: 4
