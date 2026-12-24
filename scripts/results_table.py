@@ -25,7 +25,7 @@ def hardware_line(env: dict) -> str:
     gpus = env.get("gpus") or []
     gpu = gpus[0]["name"] if gpus else "unknown GPU"
     pk = env.get("packages") or {}
-    parts = [f"Hardware: 1x {gpu}" + (f" (driver {gpus[0]['driver']})" if gpus and gpus[0].get("driver") else ""),
+    parts = [f"Hardware: {env.get('tensor_parallel') or 1}x {gpu}" + (f" (driver {gpus[0]['driver']})" if gpus and gpus[0].get("driver") else ""),
              f"checkpoint `{env.get('model')}`",
              f"vLLM {pk.get('vllm') or '?'}, reasoning parser `{env.get('reasoning_parser')}`, "
              f"KV cache: {env.get('kv_cache_flags')}"]
@@ -33,6 +33,8 @@ def hardware_line(env: dict) -> str:
     if secs:
         parts.append(f"evaluation wall time {secs // 3600}h{secs % 3600 // 60:02d}m"
                      + (f", {tps:,.0f} completion tokens/s" if tps else ""))
+    if env.get("platform"):
+        parts.append(f"platform: {env['platform']}")
     if env.get("lium_pod"):
         parts.append(f"Lium pod `{env['lium_pod']}`")
     return "; ".join(parts) + "."
