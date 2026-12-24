@@ -56,7 +56,9 @@ def main():
     ap.add_argument("--k", type=int, default=4, help="samples per problem")
     ap.add_argument("--max-per-problem", type=int, default=1)
     ap.add_argument("--max-pass-rate", type=float, default=0.9)
-    ap.add_argument("--reasoning-effort", default="high")
+    ap.add_argument("--reasoning-effort", default="high", help="how the samples are generated")
+    ap.add_argument("--target-mode", choices=["thinking", "off"], default="thinking",
+                    help="mode the SFT rows train: off = the verified answer without its thinking")
     # The sampling Qwen recommends for Qwen4: self-samples should come from the policy that is evaluated.
     ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--top-p", type=float, default=0.95)
@@ -81,7 +83,7 @@ def main():
         chosen = select_rft(samples, a.max_per_problem, a.max_pass_rate)
         with (d / out_name).open("w", encoding="utf-8") as f:
             for s in chosen:
-                f.write(json.dumps(to_sft_row(by_id[s["id"]], s), ensure_ascii=False) + "\n")
+                f.write(json.dumps(to_sft_row(by_id[s["id"]], s, a.target_mode == "thinking"), ensure_ascii=False) + "\n")
         solved = len({s["id"] for s in samples if s["correct"]})
         print(f"{split}: {len(samples)} samples, {solved}/{len(rows)} problems solved, kept {len(chosen)} -> {d/out_name}")
 

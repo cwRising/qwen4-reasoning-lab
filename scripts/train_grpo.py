@@ -47,18 +47,47 @@ def trl_message(tokenizer, prompt_ids, output_ids):
     return parse_response(tokenizer, output_ids, prefix=prompt_ids, tools=[])
 
 
-def check_reward_path(tokenizer, correctness, tags, chat_template_kwargs=None):
-    """Refuse to train if a truncated thought could earn a reward, or a finished answer could not."""
+def trains_thinking(cfg) -> bool:
+    return (cfg["trainer"].get("chat_template_kwargs") or {}).get("reasoning_effort", "high") != "off"
+
+
+def reward_setup(cfg, tokenizer=None):
+    """(correctness, format) rewards for the mode being trained. With thinking off the prompt already closes the empty
+    thought, so a completion is all answer: there is no </think> to wait for."""
+    tags, thinking = cfg["reasoning_tags"], trains_thinking(cfg)
+    close_id = tokenizer.convert_tokens_to_ids(tags["close"]) if tokenizer is not None and thinking else None
+    return make_rewards(ReasoningFormat(tags["open"], tags["close"], prefilled=thinking), cfg["reward_weights"], close_id)
+
+
+def check_rewards_on_rows(cfg, rows):
+    """The gold answer earns the full weight; a wrong one, or one still inside the thought, earns nothing."""
+    correctness, _ = reward_setup(cfg)
+    full, close = cfg["reward_weights"][0], cfg["reasoning_tags"]["close"]
+    for r in rows:
+        gold = f"\\boxed{{{r['answer']}}}"
+        cases = [(f"x{close}{gold}", full), (f"x{close}\\boxed{{__wrong__}}", 0.0), (gold, 0.0)] if trains_thinking(cfg) \
+            else [(gold, full), ("\\boxed{__wrong__}", 0.0)]
+        for text, want in cases:
+            assert correctness(completions=[text], answer=[r["answer"]], kind=[r["kind"]]) == [want], (r["id"], text)
+
+
+def check_reward_path(tokenizer, correctness, cfg):
+    """Refuse to train if a truncated thought could earn a reward, or a finished answer could not, once TRL has decoded it."""
+    tags, thinking = cfg["reasoning_tags"], trains_thinking(cfg)
     prompt = tokenizer.apply_chat_template([{"role": "user", "content": "What is 3+4?"}], add_generation_prompt=True,
-                                           return_dict=False, **(chat_template_kwargs or {}))
+                                           return_dict=False, **(cfg["trainer"].get("chat_template_kwargs") or {}))
     tail = tokenizer.decode(prompt[-4:])
-    if not tail.rstrip().endswith(tags["open"]):
-        raise SystemExit(f"the generation prompt ends with {tail!r}, not with {tags['open']}: fix reasoning_tags")
-    cases = {"finished": (f"3+4 is 7.{tags['close']}The answer is \\boxed{{7}}.<|im_end|>", True),
-             "truncated thought": ("I guess \\boxed{7}, but let me double check this by", False),
-             "direct answer": (f"{tags['close']}The answer is \\boxed{{7}}.<|im_end|>", True),
-             "guess in the thought, wrong answer": (f"\\boxed{{7}}?{tags['close']}It is \\boxed{{8}}.<|im_end|>", False)}
-    for name, (text, should_earn) in cases.items():
+    if not tail.rstrip().endswith(tags["open"] if thinking else tags["close"]):
+        raise SystemExit(f"the generation prompt ends with {tail!r}: reasoning_tags do not match this template")
+    if thinking:
+        cases = [("finished answer", f"3+4 is 7.{tags['close']}The answer is \\boxed{{7}}.<|im_end|>", True),
+                 ("truncated thought", "I guess \\boxed{7}, but let me double check this by", False),
+                 ("direct answer", f"{tags['close']}The answer is \\boxed{{7}}.<|im_end|>", True),
+                 ("right guess in the thought, wrong answer", f"\\boxed{{7}}?{tags['close']}It is \\boxed{{8}}.<|im_end|>", False)]
+    else:
+        cases = [("right answer", "3+4 is 7, so \\boxed{7}.<|im_end|>", True),
+                 ("wrong answer", "\\boxed{7}? No: \\boxed{8}.<|im_end|>", False)]
+    for name, text, should_earn in cases:
         ids = tokenizer.encode(text, add_special_tokens=False)
         r = correctness(completions=[[trl_message(tokenizer, prompt, ids)]], completion_ids=[ids], answer=["7"], kind=["math"])[0]
         print(f"  reward path, {name}: {r}")
@@ -75,25 +104,17 @@ def main():
     ap.add_argument("--check-tokenizer", action="store_true")
     a = ap.parse_args()
     cfg = yaml.safe_load(open(a.config))
-    tags = cfg["reasoning_tags"]
-    fmt = ReasoningFormat(tags["open"], tags["close"], prefilled=True)
-    weights = cfg["reward_weights"]
 
     rows = [json.loads(l) for l in open(cfg["train_file"], encoding="utf-8")]
     assert rows, "empty train file - run scripts/prepare_data.py"
-    correct, _ = make_rewards(fmt, weights)
-    for r in rows[:50]:   # reward sanity: gold earns the full weight, a wrong or unfinished answer nothing
-        gold = f"\\boxed{{{r['answer']}}}"
-        for text, want in ((f"x{fmt.close_tag}{gold}", weights[0]), (f"x{fmt.close_tag}\\boxed{{__wrong__}}", 0.0), (gold, 0.0)):
-            assert correct(completions=[text], answer=[r["answer"]], kind=[r["kind"]]) == [want], (r["id"], text)
-    print(f"{len(rows)} training rows OK; reward sanity checks passed; weights={weights}")
+    check_rewards_on_rows(cfg, rows[:50])
+    print(f"{len(rows)} training rows OK; reward sanity checks passed; weights={cfg['reward_weights']}")
     if a.dry_run:
         return
 
     tokenizer = load_tokenizer(cfg)
-    close_id = tokenizer.convert_tokens_to_ids(tags["close"])
-    reward_funcs = list(make_rewards(fmt, weights, close_token_id=close_id))
-    check_reward_path(tokenizer, reward_funcs[0], tags, cfg["trainer"].get("chat_template_kwargs"))
+    reward_funcs = list(reward_setup(cfg, tokenizer))
+    check_reward_path(tokenizer, reward_funcs[0], cfg)
     if a.check_tokenizer:
         return
 

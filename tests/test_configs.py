@@ -41,3 +41,13 @@ def test_every_trainer_key_exists_in_the_installed_trl():
     from train_grpo import filter_kwargs
     filter_kwargs(trl.AsyncGRPOConfig, CFG["grpo"]["trainer"], strict=True)
     filter_kwargs(trl.SFTConfig, CFG["sft"]["train"], strict=True)
+
+
+@pytest.mark.parametrize("effort", ["high", "off"])
+def test_reward_sanity_check_matches_the_mode_being_trained(effort):
+    from copy import deepcopy
+
+    from train_grpo import check_rewards_on_rows
+    cfg = deepcopy(CFG["grpo"])
+    cfg["trainer"]["chat_template_kwargs"] = {"reasoning_effort": effort}
+    check_rewards_on_rows(cfg, [{"id": "a", "answer": "7", "kind": "math"}, {"id": "b", "answer": "C", "kind": "choice"}])

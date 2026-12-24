@@ -50,14 +50,18 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
     return out
 
 
-def to_sft_row(ex: dict, sample: dict) -> dict:
+def to_sft_row(ex: dict, sample: dict, think: bool = True) -> dict:
     """TRL prompt-completion (conversational) row; loss is computed on the completion only.
+
+    think=False teaches the mode without thinking: the verified answer alone, under a prompt rendered with
+    reasoning_effort=off (which already contains the empty <think></think>).
 
     The thinking goes into `reasoning_content`, never into `content`: Qwen4's chat template writes
     <think>{reasoning_content}</think>{content} itself, so tags inside `content` would train the model on
     <think></think><think>...</think>, a shape it must never produce.
     """
-    return {"id": ex["id"], "source": ex["source"],
-            "prompt": build_messages(ex),
-            "completion": [{"role": "assistant", "reasoning_content": sample["reasoning"].strip(),
-                            "content": sample["content"].strip()}]}
+    answer = {"role": "assistant", "content": sample["content"].strip()}
+    if think:
+        answer["reasoning_content"] = sample["reasoning"].strip()
+    return {"id": ex["id"], "source": ex["source"], "prompt": build_messages(ex), "completion": [answer],
+            "chat_template_kwargs": {"reasoning_effort": "high" if think else "off"}}

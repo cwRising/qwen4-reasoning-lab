@@ -35,6 +35,40 @@ def _log_binom_pmf(k: int, n: int, p: float) -> float:
             + (k * math.log(p) if k else 0.0) + ((n - k) * math.log1p(-p) if n - k else 0.0))
 
 
+def _lower_tail(k: int, m: int, p: float) -> float:
+    """P(Bin(m, p) <= k), summed downwards from k with the pmf's recurrence until the terms stop mattering."""
+    if k < 0:
+        return 0.0
+    if k > m * p:  # past the mode the first term can underflow: use the (small) other tail instead
+        return 1.0 - _lower_tail(m - k - 1, m, 1 - p)
+    term = total = math.exp(_log_binom_pmf(k, m, p))
+    for j in range(k, 0, -1):
+        term *= j * (1 - p) / ((m - j + 1) * p)
+        total += term
+        if term < 1e-17 * total:
+            break
+    return min(1.0, total)
+
+
+def _critical_values(n: int, flips: float, alpha: float) -> list[tuple[int, float, int]]:
+    """(m, P(m problems flip), k): with m flips the two-sided exact test rejects when k or fewer go one way."""
+    mean, sd, rows = n * flips, math.sqrt(n * flips * (1 - flips)), []
+    for m in range(max(1, int(mean - 6 * sd)), min(n, int(mean + 6 * sd) + 1) + 1):
+        k = max(-1, int(m / 2 - math.sqrt(m)))
+        while k >= 0 and 2 * _lower_tail(k, m, 0.5) > alpha:
+            k -= 1
+        while k + 1 <= m // 2 and 2 * _lower_tail(k + 1, m, 0.5) <= alpha:
+            k += 1
+        if k >= 0:
+            rows.append((m, math.exp(_log_binom_pmf(m, n, flips)), k))
+    return rows
+
+
+def _power(critical, flips: float, gain: float) -> float:
+    up = min((1 + gain / flips) / 2, 1 - 1e-12)
+    return min(1.0, sum(w * (_lower_tail(k, m, up) + _lower_tail(k, m, 1 - up)) for m, w, k in critical))
+
+
 def mcnemar_power(n: int, flips: float, gain: float, alpha: float = 0.05) -> float:
     """Exact power of the two-sided exact McNemar test for n paired problems.
 
@@ -42,29 +76,18 @@ def mcnemar_power(n: int, flips: float, gain: float, alpha: float = 0.05) -> flo
     so a share (flips + gain) / 2 turns right and (flips - gain) / 2 turns wrong."""
     if not 0 < flips < 1 or not 0 <= gain <= flips:
         raise ValueError(f"need 0 < flips < 1 and 0 <= gain <= flips, got {flips!r}, {gain!r}")
-    up = min((1 + gain / flips) / 2, 1 - 1e-12)
-    mean, sd = n * flips, math.sqrt(n * flips * (1 - flips))
-    power = 0.0
-    for m in range(max(1, int(mean - 6 * sd)), min(n, int(mean + 6 * sd) + 1) + 1):
-        # largest k with 2 * P(Bin(m, 1/2) <= k) <= alpha: the test rejects at <= k or >= m - k
-        tail, k = 0.0, -1
-        while k + 1 <= m // 2:
-            tail += math.exp(_log_binom_pmf(k + 1, m, 0.5))
-            if 2 * tail > alpha:
-                break
-            k += 1
-        if k >= 0:
-            reject = sum(math.exp(_log_binom_pmf(j, m, up)) + math.exp(_log_binom_pmf(m - j, m, up)) for j in range(k + 1))
-            power += math.exp(_log_binom_pmf(m, n, flips)) * reject
-    return min(1.0, power)
+    return _power(_critical_values(n, flips, alpha), flips, gain)
 
 
 def detectable_gain(n: int, flips: float, power: float = 0.8, alpha: float = 0.05) -> float | None:
     """Smallest true gain the exact McNemar test finds with the given power; None if even gain = flips is not enough."""
-    if mcnemar_power(n, flips, flips, alpha) < power:
+    if not 0 < flips < 1:
+        raise ValueError(f"need 0 < flips < 1, got {flips!r}")
+    critical = _critical_values(n, flips, alpha)
+    if _power(critical, flips, flips) < power:
         return None
     lo, hi = 0.0, flips
     for _ in range(18):
         mid = (lo + hi) / 2
-        lo, hi = (lo, mid) if mcnemar_power(n, flips, mid, alpha) >= power else (mid, hi)
+        lo, hi = (lo, mid) if _power(critical, flips, mid) >= power else (mid, hi)
     return hi

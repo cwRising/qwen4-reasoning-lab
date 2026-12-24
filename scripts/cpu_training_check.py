@@ -27,11 +27,9 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
-from train_grpo import check_reward_path, filter_kwargs, load_tokenizer  # noqa: E402
+from train_grpo import check_reward_path, filter_kwargs, load_tokenizer, reward_setup  # noqa: E402
 
-from qwen4lab.answers import ReasoningFormat  # noqa: E402
 from qwen4lab.data import make_example  # noqa: E402
-from qwen4lab.rewards import make_rewards  # noqa: E402
 from qwen4lab.rft import to_sft_row  # noqa: E402
 
 
@@ -67,10 +65,12 @@ def main():
 
     # --- GRPO: config keys, tokenizer path, picklable rewards
     filter_kwargs(AsyncGRPOConfig, grpo["trainer"], strict=True)
-    tokenizer, tags = load_tokenizer(grpo), grpo["reasoning_tags"]
-    rewards = make_rewards(ReasoningFormat(tags["open"], tags["close"], prefilled=True), grpo["reward_weights"],
-                           close_token_id=tokenizer.convert_tokens_to_ids(tags["close"]))
-    check_reward_path(tokenizer, pickle.loads(pickle.dumps(rewards))[0], tags, grpo["trainer"]["chat_template_kwargs"])
+    tokenizer = load_tokenizer(grpo)
+    for effort in ("high", "off"):
+        print(f"GRPO, reasoning_effort={effort}:")
+        grpo["trainer"]["chat_template_kwargs"] = {"reasoning_effort": effort}
+        correctness = pickle.loads(pickle.dumps(reward_setup(grpo, tokenizer)))[0]
+        check_reward_path(tokenizer, correctness, grpo)
     print("GRPO: every config key is known to TRL; rewards pickle")
 
     # --- SFT: a few real steps
@@ -78,8 +78,9 @@ def main():
     for i in range(8):
         ex = make_example(id=f"x{i}", source="gsm8k", category="c", difficulty="d", kind="math",
                           problem=f"What is {i}+{i}?", answer=str(2 * i))
-        rows.append(to_sft_row(ex, {"reasoning": f"{i} plus {i} is {2 * i}.", "content": f"The answer is \\boxed{{{2 * i}}}."}))
-    ds = Dataset.from_list([{k: r[k] for k in ("prompt", "completion")} for r in rows])
+        sample = {"reasoning": f"{i} plus {i} is {2 * i}.", "content": f"The answer is \\boxed{{{2 * i}}}."}
+        rows.append(to_sft_row(ex, sample, think=i % 2 == 0))               # both modes, alternating
+    ds = Dataset.from_list([{k: r[k] for k in ("prompt", "completion", "chat_template_kwargs")} for r in rows])
 
     torch.manual_seed(0)
     model = AutoModelForMultimodalLM.from_config(tiny_config(sft["model_id"]), dtype=torch.float32)
@@ -93,13 +94,15 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         trainer = SFTTrainer(model=model, args=SFTConfig(output_dir=tmp, **train), train_dataset=ds,
                              processing_class=tokenizer, peft_config=peft_config)
-        batch = trainer.data_collator([trainer.train_dataset[0]])
-        ids, labels = batch["input_ids"][0], batch["labels"][0]
-        text, learned = tokenizer.decode(ids), tokenizer.decode(ids[labels != -100])
-        want = f"{rows[0]['completion'][0]['reasoning_content']}</think>{rows[0]['completion'][0]['content']}<|im_end|>"
-        assert text.count("<think>") == 1 and text.count("</think>") == 1, text
-        assert learned.strip() == want, f"loss covers {learned!r}, expected {want!r}"
-        print("SFT: the loss covers exactly", json.dumps(want))
+        for i, mode in enumerate(("thinking", "not thinking")):
+            batch = trainer.data_collator([trainer.train_dataset[i]])
+            ids, labels = batch["input_ids"][0], batch["labels"][0]
+            text, learned = tokenizer.decode(ids), tokenizer.decode(ids[labels != -100])
+            answer = rows[i]["completion"][0]
+            want = (f"{answer['reasoning_content']}</think>" if i == 0 else "") + f"{answer['content']}<|im_end|>"
+            assert text.count("<think>") == 1 and text.count("</think>") == 1, text
+            assert learned.strip() == want, f"loss covers {learned!r}, expected {want!r}"
+            print(f"SFT, {mode}: the loss covers exactly", json.dumps(want))
 
         trainable = {n: p.detach().clone() for n, p in trainer.model.named_parameters() if p.requires_grad}
         layers = {re.sub(r"\.lora_[AB].*", "", n).split("base_model.model.")[-1] for n in trainable}

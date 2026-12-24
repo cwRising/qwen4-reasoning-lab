@@ -31,6 +31,10 @@ def test_to_sft_row_keeps_thinking_out_of_the_answer():
     row = to_sft_row(ex, {"reasoning": "\nstep 1\n", "content": "\n\nSo \\boxed{2}"})
     assert row["prompt"][0]["role"] == "user"
     assert row["completion"] == [{"role": "assistant", "reasoning_content": "step 1", "content": "So \\boxed{2}"}]
+    assert row["chat_template_kwargs"] == {"reasoning_effort": "high"}
+    off = to_sft_row(ex, {"reasoning": "step 1", "content": "So \\boxed{2}"}, think=False)          # the answer alone
+    assert off["completion"] == [{"role": "assistant", "content": "So \\boxed{2}"}]
+    assert off["chat_template_kwargs"] == {"reasoning_effort": "off"}
 
 
 def test_select_rft_rejects_invalid_cap_and_pass_rate():

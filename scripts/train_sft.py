@@ -33,8 +33,9 @@ def check_rows(path, n=3):
             r = json.loads(line)
             answer = r["completion"][0]
             assert r["prompt"][0]["role"] == "user" and answer["role"] == "assistant", f"row {i}"
-            assert answer.get("reasoning_content") and "<think>" not in answer["content"], \
-                f"row {i}: thinking belongs in reasoning_content (the chat template adds the tags)"
+            effort = (r.get("chat_template_kwargs") or {}).get("reasoning_effort", "high")
+            assert "<think>" not in answer["content"] and bool(answer.get("reasoning_content")) == (effort != "off"), \
+                f"row {i}: thinking belongs in reasoning_content (the chat template adds the tags), and only when it is on"
             rows.append(r)
     assert rows, f"{path} is empty - run scripts/sample_rft.py first"
     print(f"{path}: {len(rows)} rows; first answer starts with: {rows[0]['completion'][0]['content'][:80]!r}")
