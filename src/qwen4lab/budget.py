@@ -8,11 +8,9 @@ import math
 from numbers import Real
 
 # --- inputs ----------------------------------------------------------------------------------------------------------
-# Mean tokens per answer in the first real run (results/cpu-smoke and -nothink: 12 problems per benchmark, 2-bit build).
-# Twelve answers give a rough mean: MATH-500's thinking mean is 1,340 with, and 710 without, one thought that hit the limit.
-# LogiQA was not finished there: its first answers ran to about 2,000 tokens, so 2,500 is assumed.
-MEASURED_TOKENS = {"thinking": {"gsm8k": 240, "math500": 1340, "arc_challenge": 140, "logiqa": 2500},
-                   "off": {"gsm8k": 250, "math500": 790, "arc_challenge": 190, "logiqa": 2500}}
+# Mean tokens per answer on a GPU (results/gpu-a100-limit50 and -nothink: the first 50 problems per benchmark, FP8 checkpoint).
+MEASURED_TOKENS = {"thinking": {"gsm8k": 290, "math500": 951, "arc_challenge": 233, "logiqa": 1114},
+                   "off": {"gsm8k": 238, "math500": 578, "arc_challenge": 148, "logiqa": 989}}
 SAFETY = 2.0                   # harder problems, and the full-precision model, may write more
 TEST = {"gsm8k": 1319, "math500": 500, "arc_challenge": 1172, "logiqa": 651}
 TRAIN = {"gsm8k": 3000, "math500": 4500, "arc_challenge": 1100, "logiqa": 1400}   # configs/data.yaml, validation included
