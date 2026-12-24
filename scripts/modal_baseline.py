@@ -10,6 +10,9 @@ Volume `qwen4lab-results` until they are fetched.
     python scripts/modal_baseline.py status <run>
     python scripts/modal_baseline.py fetch <run>                          # -> modal-out/<run>/<gpu>/results/..., logs/
 
+`start --record run.json` writes the run and its calls to a file; `wait --record run.json` then waits until every GPU has
+finished, and `cancel --record run.json` stops them (.github/workflows/gpu-baseline-modal.yml does all three).
+
 GPU names are Modal's: "H100!" keeps an H100 (a plain "H100" may be upgraded to an H200), and "L40S:2" is two L40S that
 serve one model together. gpu_baseline.sh picks the checkpoint: BF16 with at least 130 GB of GPU memory in total, FP8
 below. Each GPU writes <run>/<gpu>/status.json (while it runs and when it ends) and results.tgz: the directories
@@ -148,9 +151,13 @@ def start(a) -> None:
     run = time.strftime("%Y%m%d-%H%M%S", time.gmtime()) + (f"-limit{a.limit}" if a.limit else "-full")
     hours = a.hours or (5.0 if a.limit == 0 else 2.0)
     fn = modal.Function.from_name(APP_NAME, "baseline")
+    calls = {}
     for gpu in gpus:
         call = fn.with_options(gpu=gpu, timeout=int(hours * 3600)).spawn(run, gpu, a.limit, a.model)
+        calls[gpu] = call.object_id
         print(f"{gpu:12s} started: call {call.object_id}, at most {hours:g} h")
+    if a.record:
+        write_json(Path(a.record), {"run": run, "calls": calls, "hours": hours, "limit": a.limit})
     print(f"\nrun {run}\n  progress:  python scripts/modal_baseline.py status {run}"
           f"\n  live log:  modal app logs {APP_NAME}\n  results:   python scripts/modal_baseline.py fetch {run}")
 
@@ -170,6 +177,43 @@ def status(a) -> None:
         print(f"{s['gpu']:12s} {s['state']:8s} exit={s.get('exit_code', '-')} minutes={s.get('minutes', '-')}")
         for run, sets in (s.get("runs") or {}).items():
             print("   ", run, ", ".join(f"{k} {v['accuracy']:.1%} ({v['mean_tokens']} tokens)" for k, v in sets.items()))
+
+
+def call_state(call_id: str) -> str:
+    """'running', 'finished', or 'failed: <reason>' for a spawned call."""
+    from modal.exception import FunctionTimeoutError, OutputExpiredError
+    from modal.exception import TimeoutError as NotReady
+    try:
+        modal.FunctionCall.from_id(call_id).get(timeout=0)
+        return "finished"
+    except FunctionTimeoutError:                  # a subclass of NotReady: check it first
+        return "failed: time limit"
+    except OutputExpiredError:
+        return "finished"
+    except NotReady:
+        return "running"
+    except Exception as e:                        # noqa: BLE001 - the call raised, or its container died
+        return f"failed: {type(e).__name__}: {str(e)[:200]}"
+
+
+def wait(a) -> None:
+    record = json.loads(Path(a.record).read_text())
+    deadline = time.time() + record["hours"] * 3600 + 3600        # an hour for queueing and teardown
+    while True:
+        states = {gpu: call_state(call) for gpu, call in record["calls"].items()}
+        print(time.strftime("%H:%M:%S"), ", ".join(f"{g}: {s}" for g, s in states.items()), flush=True)
+        if all(s != "running" for s in states.values()):
+            sys.exit(0 if all(s == "finished" for s in states.values()) else 1)
+        if time.time() > deadline:
+            sys.exit("still running after the time limit")
+        time.sleep(a.every)
+
+
+def cancel(a) -> None:
+    record = json.loads(Path(a.record).read_text())
+    for gpu, call in record["calls"].items():
+        modal.FunctionCall.from_id(call).cancel(terminate_containers=True)
+        print(f"{gpu}: cancelled {call}")
 
 
 def fetch(a) -> None:
@@ -194,6 +238,14 @@ def main():
     s.add_argument("--limit", type=int, default=0, help="problems per benchmark; 0 = all 3,642")
     s.add_argument("--model", default="", help="checkpoint; default: BF16 with >= 130 GB of GPU memory, else FP8")
     s.add_argument("--hours", type=float, default=0, help="time limit per GPU (default 5 for a full run, 2 with --limit)")
+    s.add_argument("--record", default="", help="write the run and its calls to this JSON file")
+    w = sub.add_parser("wait", help="wait until every GPU of a recorded run has finished")
+    w.add_argument("--record", required=True)
+    w.add_argument("--every", type=int, default=300, help="seconds between checks")
+    w.set_defaults(fn=wait)
+    c = sub.add_parser("cancel", help="stop every GPU of a recorded run")
+    c.add_argument("--record", required=True)
+    c.set_defaults(fn=cancel)
     for name, f in (("status", status), ("fetch", fetch)):
         p = sub.add_parser(name)
         p.add_argument("run")

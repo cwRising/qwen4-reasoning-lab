@@ -1,0 +1,137 @@
+name: GPU baseline on Modal
+
+# Runs scripts/modal_baseline.py on GitHub's machine: deploys the app, starts one job per GPU on Modal (modal.com), waits,
+# fetches the results, recomputes every number here against separately downloaded test sets, and commits them to the
+# branch the workflow ran on. If this workflow is cancelled or fails while the GPUs run, they are stopped.
+#
+# Once: create a token in Modal (Settings > API Tokens) and save its two parts as the repository secrets MODAL_TOKEN_ID
+# and MODAL_TOKEN_SECRET (Settings > Secrets and variables > Actions > New repository secret).
+# Then: Actions > "GPU baseline on Modal" > Run workflow.
+#   gpus=H200, limit=0                                  the baseline: all 3,642 problems, both modes
+#   gpus="H100!,H200,B200,A100-80GB,L40S:2", limit=50    the same 50 problems per benchmark on five GPUs, to compare them
+
+on:
+  workflow_dispatch:
+    inputs:
+      gpus:
+        description: Modal GPU names, comma-separated ("H100!" = no upgrade to H200, "L40S:2" = two L40S)
+        type: string
+        default: H200
+      limit:
+        description: Problems per benchmark; 0 = all 3,642
+        type: string
+        default: "0"
+      hours:
+        description: Time limit per GPU, in hours (it also caps the cost)
+        type: string
+        default: "5"
+      image:
+        description: official = vllm/vllm-openai:qwen4; nightly = CUDA 13 image with vLLM's nightly build
+        type: choice
+        options: [official, nightly]
+        default: official
+
+permissions:
+  contents: write
+
+concurrency:
+  group: modal-${{ inputs.gpus }}-${{ inputs.limit }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      GPUS: ${{ inputs.gpus }}
+      LIMIT: ${{ inputs.limit }}
+      HOURS: ${{ inputs.hours }}
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check inputs and the token
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::error::No MODAL_TOKEN_ID / MODAL_TOKEN_SECRET secret. Create a token in Modal (Settings > API Tokens) and add both parts under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          [[ "$GPUS" =~ ^[A-Za-z0-9!:,\ -]+$ && "$LIMIT" =~ ^[0-9]+$ && "$HOURS" =~ ^[0-9]+(\.[0-9]+)?$ ]] \
+            || { echo "::error::gpus, limit or hours has an unexpected form"; exit 1; }
+          python -m pip install -q modal==1.7.1 -e ".[eval]"
+          modal app list > /dev/null   # fails here if the token is wrong
+
+      - name: Deploy the app to Modal
+        run: |
+          if [ "$IMAGE" = nightly ]; then export QWEN4LAB_IMAGE=nightly; fi
+          modal deploy scripts/modal_baseline.py
+
+      - name: Start one job per GPU
+        run: |
+          python scripts/modal_baseline.py start --gpus "$GPUS" --limit "$LIMIT" --hours "$HOURS" --record run.json
+          echo "RUN=$(jq -r .run run.json)" >> "$GITHUB_ENV"
+
+      - name: Wait for every GPU (checks every 5 minutes)
+        run: python scripts/modal_baseline.py wait --record run.json
+
+      - name: Stop the GPUs
+        if: (cancelled() || failure()) && hashFiles('run.json') != ''
+        run: python scripts/modal_baseline.py cancel --record run.json || true
+
+      - name: Fetch the results
+        if: always() && env.RUN != ''
+        run: python scripts/modal_baseline.py fetch "$RUN" --out modal-out
+
+      - name: Recompute, then commit
+        run: |
+          python scripts/fetch_eval_sets.py
+          shopt -s nullglob
+          if [ "$LIMIT" = 0 ]; then
+            dirs=(modal-out/"$RUN"/*/results)
+            [ "${#dirs[@]}" = 1 ] || { echo "::error::a full run is published from exactly one GPU, got ${#dirs[@]}"; exit 1; }
+            rm -rf results/baseline-gpu results/baseline-gpu-nothink
+            cp -R "${dirs[0]}/baseline-gpu" "${dirs[0]}/baseline-gpu-nothink" results/
+            for run in results/baseline-gpu results/baseline-gpu-nothink; do
+              python scripts/verify_run.py "$run" --data-dir data/processed
+            done
+            python scripts/update_readme_results.py results/baseline-gpu --nothink results/baseline-gpu-nothink
+            git add results/baseline-gpu results/baseline-gpu-nothink README.md
+          else
+            dest="results/gpu-compare/$RUN"
+            for gpu in modal-out/"$RUN"/*/; do
+              name=$(basename "$gpu")
+              mkdir -p "$dest/$name"
+              cp "$gpu/status.json" "$dest/$name/"
+              if [ -f "$gpu/logs/baseline.log" ]; then tail -n 200 "$gpu/logs/baseline.log" > "$dest/$name/baseline.log.tail"; fi
+              for mode in baseline-gpu baseline-gpu-nothink; do
+                if [ -f "$gpu/results/$mode/summary.json" ]; then
+                  cp -R "$gpu/results/$mode" "$dest/$name/"
+                  python scripts/verify_run.py "$dest/$name/$mode" --data-dir data/processed --allow-partial
+                fi
+              done
+            done
+            git add "$dest"
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add Modal GPU runs ($GPUS, limit $LIMIT, run $RUN)"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: modal-${{ github.run_id }}
+          path: |
+            modal-out/
+            run.json
+          if-no-files-found: ignore
