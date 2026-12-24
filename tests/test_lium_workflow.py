@@ -76,9 +76,8 @@ def pod_results(state: Path, accuracy_edit=None):
         s = json.loads((run / "summary.json").read_text())
         s["sets"]["gsm8k"]["accuracy"] = accuracy_edit
         (run / "summary.json").write_text(json.dumps(s))
-    budget_figure(run)
     off = shutil.copytree(run, run.with_name("baseline-gpu-nothink"))
-    (off / "thinking_budget.png").unlink()
+    budget_figure(run, off)
     logs = state / "podfiles" / "logs"
     logs.mkdir()
     (logs / "baseline.exit").write_text("0\n")
@@ -154,7 +153,7 @@ def test_full_run_rents_the_right_node_and_publishes(github):
     assert published == "Add GPU baseline results (Lium H100, workflow run 1)"
     readme = (work / "README.md").read_text()
     assert "| GSM8K | 12 | **91.7%** | 64.6 - 98.5 | 106 | **91.7%** |" in readme
-    assert "results/baseline-gpu/thinking_budget.png" in readme and "**What thinking buys:** +0.0 points" in readme
+    assert "results/baseline-gpu/accuracy_by_tokens-light.svg" in readme and "**What thinking buys:** +0.0 points" in readme
     committed = git("ls-tree", "-r", "--name-only", "main")
     assert "results/baseline-gpu/samples_gsm8k.jsonl" in committed and "results/baseline-gpu-nothink/summary.json" in committed
 

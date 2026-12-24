@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Gate 0 + Gate 1 on one GPU machine (a Lium pod, or any Linux box with an NVIDIA GPU), in one command:
 # build the four official test sets, serve Qwen4-35B-A3B with vLLM, smoke-test it, run the baseline twice - thinking
-# (reasoning_effort=high) into results/baseline-gpu/, not thinking (off) into results/baseline-gpu-nothink/ - and check
+# (reasoning_effort=high) into results/baseline-gpu/, direct (off) into results/baseline-gpu-nothink/ - and check
 # both with the publish gate. The difference between the two is the room a cheaper mode has to improve
 # (docs/research_plan.md). Each directory holds summary.json, samples_*.jsonl, environment.json and RESULTS.md.
 #
@@ -188,7 +188,7 @@ EOF
 }
 log "Smoke test, thinking: 20 problems per benchmark"
 smoke high "$SMOKE_OUT"
-log "Smoke test, not thinking: 20 problems per benchmark"
+log "Smoke test, direct: 20 problems per benchmark"
 smoke off "$SMOKE_OUT-nothink"
 
 # ---------------------------------------------------------------- baseline
@@ -254,9 +254,9 @@ run_mode() {  # $1: reasoning effort, $2: output directory, $3: name for the tit
 if (( LIMIT > 0 )); then what="first $LIMIT problems per benchmark"; else what="all problems"; fi
 log "Baseline, thinking: $what"
 run_mode high "$OUT" thinking
-python3 scripts/plot_figures.py budget "$OUT" || echo "(thinking-budget figure skipped)"
-log "Baseline, not thinking: $what"
-run_mode off "$OUT_NOTHINK" "not thinking"
-log "What thinking buys (base = not thinking, tuned = thinking)"
+log "Baseline, direct: $what"
+run_mode off "$OUT_NOTHINK" direct
+python3 scripts/plot_figures.py budget "$OUT" --nothink "$OUT_NOTHINK" || echo "(figure skipped)"
+log "What thinking buys (base = direct, tuned = thinking)"
 python3 scripts/compare_results.py --base "$OUT_NOTHINK" --tuned "$OUT" --out "$OUT/THINKING_GAIN.md"
 log "Done: $OUT/RESULTS.md, $OUT_NOTHINK/RESULTS.md"
