@@ -11,8 +11,8 @@ so both processes must see the same filesystem (they do on one pod).
 --check-tokenizer also loads the real tokenizer and runs TRL's own decoding on a finished, a truncated and a direct
                   answer (CPU, a few MB of downloads). A real run always does this first.
 
-Status: data, rewards, tokenizer path, config keys and LoRA targets are checked on CPU against TRL 1.20; the training
-loop itself has not run on a GPU yet.
+Status: data, rewards, tokenizer path, config keys and LoRA targets are checked on CPU against TRL 1.20, and the whole loop
+has trained a small model there (scripts/cpu_grpo_check.py). It has not run on a GPU yet.
 """
 import argparse
 import dataclasses

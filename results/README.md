@@ -3,6 +3,7 @@
 | Directory | What | Status |
 |:--|:--|:--|
 | [`cpu-smoke/`](cpu-smoke/README.md), [`cpu-smoke-nothink/`](cpu-smoke-nothink/RESULTS.md) | first run on the real model: 2-bit build on a CPU, 12 problems from each of three benchmarks, thinking and direct | done; a pipeline check, not the baseline |
+| [`cpu-grpo/`](cpu-grpo/README.md) | the real GRPO training loop on a small model, without a GPU | done; a check of the code, says nothing about Qwen4 |
 | [`verifier-audit/`](verifier-audit/RESULTS.md) | the graders against 44,986 answers whose verdict is known | done |
 | [`data-audit/`](data-audit/summary.json) | what overlapped the test sets in 23,468 training rows, and the ids that were dropped | done |
 | `baseline-gpu/`, `baseline-gpu-nothink/` | the untouched model on all 3,642 problems, in both modes | needs its GPU run |

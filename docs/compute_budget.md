@@ -44,4 +44,6 @@ problems; Gate 0 measures the time per update. This page is recomputed after eac
 * Every pod gets a spend limit before it starts, and is removed when its job ends, whether or not it succeeded.
 * Answers and adapters are saved as they are produced; sampling and evaluation continue where they stopped.
 * `configs/grpo.yaml` caps training at 300 updates. TRL's default, three passes over the data, would take about 100 GPU-hours.
+* TRL drops a group of answers when all of them earn the same, so an update takes longer as the model gets better. A GRPO run ends
+  by itself after 5 updates in a row with at least 90% such groups, instead of keeping two GPUs waiting.
 * A failed gate ends the spending.

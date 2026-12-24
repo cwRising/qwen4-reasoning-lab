@@ -67,8 +67,12 @@ A failed gate stops the spending instead of using up the remaining credit ([comp
   experts, which are stored as fused 3-D tensors, or the n-gram table (about 20B parameters).
 * **Longer answers.** GRPO in the direct mode may simply teach the model to think in its answer. That is why accuracy is always
   shown against tokens.
+* **Groups that teach nothing.** TRL drops a group when its 8 answers all earn the same, so each update needs more answers as the
+  model gets better. The first runs of the loop on a CPU ended up waiting for minutes. So GRPO gets the problems the model solves
+  only sometimes, and a run ends by itself once nearly every group is dropped.
 * **Young software.** Qwen4 needs its own vLLM image, and the async GRPO trainer is new. Everything that can be checked without
-  a GPU has been ([gate0_smoke_test.md](gate0_smoke_test.md)); the training loop itself has not run on a GPU yet.
+  a GPU has been ([gate0_smoke_test.md](gate0_smoke_test.md)); the training loop has trained a small model on a CPU
+  ([results](../results/cpu-grpo/README.md)), but has not run on a GPU yet.
 * **Dataset licences.** LogiQA states none, so its problems are never redistributed ([data/README.md](../data/README.md)).
 
 ## Changed since the first version

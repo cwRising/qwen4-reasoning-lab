@@ -98,6 +98,19 @@ Real TRL steps on a tiny random Qwen4 showed, on a CPU, what would have ruined a
 thought cut off mid-way with a guess in it **earned the full reward**; training data rendered with two `<think>` blocks; and the
 default precision needs 227 GB. All fixed, and checked again on every start. [Details](docs/gate0_smoke_test.md)
 
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/grpo-cpu-dark.svg">
+  <img src="assets/figures/grpo-cpu-light.svg" width="100%" alt="Share of right answers and tokens per answer at each of 8 training updates, one panel per random seed. In every run the share of right answers rose: from 24–28% before training to 86–97% after 8 updates, with answers of 34–42 instead of 47 tokens.">
+</picture>
+</p>
+
+The whole GRPO loop has run for real, on GitHub's free machines: TRL's async trainer, this repository's rewards, and a new adapter sent
+to the server after every update. The task was adding two numbers in at most 48 tokens. In three runs, Qwen3-0.6B got
+**24–28% right before training and 86–97% after 8 updates**. This checks the code and says nothing about
+Qwen4. [All runs](results/cpu-grpo/README.md), also the first ones, which got stuck once there was nothing left to learn; training now
+ends by itself when that happens.
+
 ## Method
 
 <p>
