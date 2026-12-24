@@ -69,9 +69,10 @@ class Engine(threading.Thread):
             with self.in_use:
                 if name in self.adapters:
                     self.model.set_adapter(name)
-                elif self.adapters:
-                    raise RuntimeError(f"{name} is not loaded")   # vLLM would silently serve the base model
-                results = self.generate([j["payload"] for j in batch])
+                if name in self.adapters or not self.adapters:
+                    results = self.generate([j["payload"] for j in batch])
+                else:                                          # unloaded too early: an error, never another adapter's answer
+                    results = [{"error": f"{name} is not loaded"}] * len(batch)
             self.requests_per_model[name] = self.requests_per_model.get(name, 0) + len(batch)
             for job, result in zip(batch, results):
                 job["result"] = result
@@ -144,6 +145,9 @@ def make_handler(engine: Engine, max_model_len: int):
             path = self.path.split("?")[0]
             if path == "/v1/completions":
                 r = engine.submit(body)
+                if "error" in r:
+                    self.reply(r, 404)
+                    return
                 self.reply({"choices": [{"index": 0, "text": "", "token_ids": r["token_ids"], "finish_reason": r["finish_reason"],
                                          "logprobs": {"token_logprobs": r["token_logprobs"], "top_logprobs": r["top_logprobs"]}}]})
                 return
