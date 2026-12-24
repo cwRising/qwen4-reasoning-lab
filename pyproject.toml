@@ -12,6 +12,7 @@ license = { text = "Apache-2.0" }
 dependencies = ["numpy", "pyyaml", "math-verify"]
 
 [project.optional-dependencies]
+eval = ["openai", "matplotlib"]                       # scripts/evaluate.py, plot_figures.py
 test = ["pytest", "openai", "ruff", "matplotlib"]
 # Heavy GPU-side dependencies are installed by scripts/lium_setup.sh, not here.
 train = ["trl[vllm,kernels,math_verify]>=1.14", "peft", "accelerate", "datasets", "openai"]

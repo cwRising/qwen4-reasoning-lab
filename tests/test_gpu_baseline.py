@@ -23,6 +23,15 @@ case "$*" in
 esac
 """
 
+# What gpu_baseline.sh asks the installed vLLM before it downloads anything.
+FAKE_VLLM_PACKAGE = """import os
+__version__ = "0.36.0.dev0"
+class ModelRegistry:
+    @staticmethod
+    def get_supported_archs():
+        return set(os.environ.get("FAKE_ARCHS", "Qwen4ExpForConditionalGeneration,Qwen4MoeForConditionalGeneration").split(","))
+"""
+
 FAKE_VLLM = """#!PYTHON
 import json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -79,6 +88,9 @@ def box(tmp_path):
     bin_dir.mkdir()
     write_exe(bin_dir / "nvidia-smi", NVIDIA_SMI)
     write_exe(bin_dir / "vllm", FAKE_VLLM.replace("PYTHON", sys.executable))
+    package = tmp_path / "site" / "vllm"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(FAKE_VLLM_PACKAGE)
     data = tmp_path / "data"
     data.mkdir()
     for name, kind in (("gsm8k", "math"), ("math500", "math"), ("arc_challenge", "choice"), ("logiqa", "choice")):
@@ -91,6 +103,7 @@ def box(tmp_path):
     (data / "manifest_eval.json").write_text("{}")
     port = free_port()
     env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", HOME=str(tmp_path), SKIP_INSTALL="1",
+               PYTHONPATH=os.pathsep.join([str(package.parent), os.environ.get("PYTHONPATH", "")]).rstrip(os.pathsep),
                DATA_DIR=str(data), OUT=str(tmp_path / "out"), SMOKE_OUT=str(tmp_path / "smoke"),
                LOGS=str(tmp_path / "logs"), PORT=str(port), HEALTH_TIMEOUT="60", CONCURRENCY="4",
                LIUM_POD="test-pod")
@@ -133,6 +146,10 @@ def test_full_run_on_fake_gpu(box):
     smoke = [json.loads(line) for line in (tmp / "smoke" / "samples_gsm8k.jsonl").open()]
     assert smoke[0]["reasoning"] == "hmm"                     # the smoke test keeps the thinking for inspection
     assert port_closed(port)                                  # the server is stopped on exit
+    assert p.stdout.count("PUBLISHABLE") == 2 and "NOT PUBLISHABLE" not in p.stdout   # the publish gate ran on both runs
+    off = json.loads((tmp / "out-nothink" / "summary.json").read_text())["args"]
+    assert (off["reasoning_effort"], off["temperature"], off["top_p"]) == ("off", 0.7, 0.8)
+    assert "| **all (primary)** | 24 | 100.0 | 100.0 |" in (out / "THINKING_GAIN.md").read_text()
 
 
 def test_kv_fallback_when_default_kv_cache_does_not_start(box):
@@ -150,18 +167,29 @@ def test_smoke_failure_stops_before_the_full_run(box):
     env["FAKE_MODE"] = "broken"
     p = run(env)
     assert p.returncode != 0
-    assert "smoke test failed" in p.stderr + p.stdout
+    assert "smoke test (effort high) failed on" in p.stderr
     assert not (tmp / "out").exists()                         # no money spent on the full run
     assert port_closed(port)
 
 
-def test_old_driver_is_refused_before_installing(box, tmp_path):
+def test_vllm_without_this_architecture_is_refused_before_the_download(box):
+    # vLLM 0.35.0, the newest release, registers Qwen4Exp... but not Qwen4Moe..., the architecture of Qwen4-35B-A3B.
     tmp, env, port = box
+    env["FAKE_ARCHS"] = "Qwen4ExpForConditionalGeneration,Qwen3MoeForCausalLM"
+    p = run(env)
+    assert p.returncode != 0 and "cannot serve Qwen4MoeForConditionalGeneration" in p.stderr
+    assert "vllm/vllm-openai:qwen4" in p.stderr               # says what to use instead
+    assert not (tmp / "logs" / "vllm.log").exists() and not (tmp / "smoke").exists()   # never started a server
+
+
+def test_old_driver_is_refused_before_installing_the_nightly_build(box):
+    tmp, env, port = box
+    (tmp / "bin" / "vllm").unlink()                           # no vLLM on the machine: the script would install one
     write_exe(tmp / "bin" / "nvidia-smi", NVIDIA_SMI.replace("CUDA Version: 13.0", "CUDA Version: 12.4"))
     env["SKIP_INSTALL"] = "0"
     p = run(env)
     assert p.returncode != 0 and "needs CUDA >= 13.0" in p.stderr
-    assert not (tmp / "venv-qwen4lab").exists()
+    assert not (tmp / "venv-vllm").exists() and not (tmp / "venv-qwen4lab").exists()
 
 
 def test_script_is_valid_bash():
