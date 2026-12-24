@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Async GRPO + LoRA with verifiable rewards.
 
+    python scripts/train_grpo.py --train-mode off      # the mode Gate 1 chose, as for scripts/sample_rft.py
+
 Topology (single node, 2 GPUs): GPU0 = vLLM server (scripts/serve_vllm_grpo.sh), GPU1 = this trainer.
 The trainer publishes LoRA adapters under <output_dir>/.vllm_lora/ and tells vLLM to load them,
 so both processes must see the same filesystem (they do on one pod).
@@ -48,8 +50,18 @@ def trl_message(tokenizer, prompt_ids, output_ids):
     return parse_response(tokenizer, output_ids, prefix=prompt_ids, tools=[])
 
 
+def set_mode(cfg, mode: str) -> None:
+    """The mode comes from the command line, never from YAML: there, an unquoted off is the boolean false, which would
+    have trained the thinking mode on problems chosen for the direct one."""
+    kwargs = cfg["trainer"]["chat_template_kwargs"]
+    kwargs["reasoning_effort"] = "off" if mode == "off" else kwargs["reasoning_effort"]
+
+
 def trains_thinking(cfg) -> bool:
-    return (cfg["trainer"].get("chat_template_kwargs") or {}).get("reasoning_effort", "high") != "off"
+    effort = cfg["trainer"]["chat_template_kwargs"]["reasoning_effort"]
+    if not isinstance(effort, str):
+        raise SystemExit(f"reasoning_effort is {effort!r}, not text (YAML turns an unquoted off into false): use --train-mode")
+    return effort != "off"
 
 
 def reward_setup(cfg, tokenizer=None):
@@ -76,7 +88,7 @@ def check_reward_path(tokenizer, correctness, cfg):
     """Refuse to train if a truncated thought could earn a reward, or a finished answer could not, once TRL has decoded it."""
     tags, thinking = cfg["reasoning_tags"], trains_thinking(cfg)
     prompt = tokenizer.apply_chat_template([{"role": "user", "content": "What is 3+4?"}], add_generation_prompt=True,
-                                           return_dict=False, **(cfg["trainer"].get("chat_template_kwargs") or {}))
+                                           return_dict=False, **cfg["trainer"]["chat_template_kwargs"])
     tail = tokenizer.decode(prompt[-4:])
     if not tail.rstrip().endswith(tags["open"] if thinking else tags["close"]):
         raise SystemExit(f"the generation prompt ends with {tail!r}: reasoning_tags do not match this template")
@@ -99,6 +111,7 @@ def check_reward_path(tokenizer, correctness, cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/grpo.yaml")
+    ap.add_argument("--train-mode", choices=["thinking", "off"], required=True, help="off trains the direct answers")
     ap.add_argument("--train-file", default="", help="instead of the config's; train.jsonl works before any sampling")
     ap.add_argument("--max-steps", type=int, default=-1, help="use 20 for the Gate-0 smoke test")
     ap.add_argument("--strict", action="store_true", help="fail on config keys the installed TRL doesn't know")
@@ -107,6 +120,7 @@ def main():
     a = ap.parse_args()
     cfg = yaml.safe_load(open(a.config))
     cfg["train_file"] = a.train_file or cfg["train_file"]
+    set_mode(cfg, a.train_mode)
 
     if not Path(cfg["train_file"]).exists():
         raise SystemExit(f"{cfg['train_file']} is missing: run scripts/sample_rft.py, or pass --train-file")

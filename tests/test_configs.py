@@ -1,6 +1,7 @@
 """configs/*.yaml against the facts they rely on: Qwen4's real module names and, when TRL is installed, its real options."""
 import re
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -46,11 +47,18 @@ def test_every_trainer_key_exists_in_the_installed_trl():
     filter_kwargs(trl.SFTConfig, CFG["sft"]["train"], strict=True)
 
 
-@pytest.mark.parametrize("effort", ["high", "off"])
-def test_reward_sanity_check_matches_the_mode_being_trained(effort):
-    from copy import deepcopy
-
-    from train_grpo import check_rewards_on_rows
+@pytest.mark.parametrize("mode", ["thinking", "off"])
+def test_reward_sanity_check_matches_the_mode_being_trained(mode):
+    from train_grpo import check_rewards_on_rows, set_mode, trains_thinking
     cfg = deepcopy(CFG["grpo"])
-    cfg["trainer"]["chat_template_kwargs"] = {"reasoning_effort": effort}
+    set_mode(cfg, mode)
+    assert trains_thinking(cfg) == (mode == "thinking")
     check_rewards_on_rows(cfg, [{"id": "a", "answer": "7", "kind": "math"}, {"id": "b", "answer": "C", "kind": "choice"}])
+
+
+def test_an_unquoted_yaml_off_cannot_train_the_wrong_mode():
+    from train_grpo import trains_thinking
+    cfg = {"trainer": yaml.safe_load("chat_template_kwargs: {reasoning_effort: off}")}
+    assert cfg["trainer"]["chat_template_kwargs"]["reasoning_effort"] is False       # YAML 1.1
+    with pytest.raises(SystemExit, match="--train-mode"):
+        trains_thinking(cfg)

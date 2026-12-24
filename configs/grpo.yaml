@@ -34,7 +34,7 @@ trainer:
   num_generations: 8
   max_completion_length: 4096
   temperature: 1.0                              # Qwen4's recommended value; top-p/top-k would need extra server flags
-  chat_template_kwargs: {reasoning_effort: high}
+  chat_template_kwargs: {reasoning_effort: high}   # when thinking; --train-mode off replaces it
   logging_steps: 1
   report_to: none
   seed: 3407
