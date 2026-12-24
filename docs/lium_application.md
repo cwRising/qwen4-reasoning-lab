@@ -46,14 +46,14 @@ Thinking is worth [x] points over all problems (95% CI [lo] to [hi]). By the rul
 rows that overlapped a test set were removed. The training code has run real TRL steps on a small random Qwen4 on a CPU. The four
 test sets together can show a gain of about 1.3 points.
 
-**Request: 120 H200 GPU-hours.** A stage that fails its check ends the spending, and unused credit stays unused.
+**Request: 97 H200 GPU-hours.** A stage that fails its check ends the spending, and unused credit stays unused.
 
 | Stage | GPUs | GPU-hours |
 |---|---|---|
-| Sampling, SFT and its validation | 1x H200 | 31 |
-| Async GRPO: one GPU generates, one trains | 2x H200 | 43 |
-| Final comparison: three models, 8 answers per problem | 1x H200 | 22 |
-| Reserve, 25% | | 24 |
+| Sampling, SFT and its validation | 1x H200 | 21 |
+| Async GRPO: one GPU generates, one trains | 2x H200 | 42 |
+| Final comparison: three models, 8 answers per problem | 1x H200 | 15 |
+| Reserve, 25% | | 19 |
 
 The derivation is in the repository: https://github.com/cwRising/qwen4-reasoning-lab/blob/main/docs/compute_budget.md
 

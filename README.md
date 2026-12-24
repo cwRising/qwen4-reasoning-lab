@@ -11,6 +11,8 @@
 
 **[Results](#results)** &nbsp;·&nbsp; **[Checks](#checked-before-any-training)** &nbsp;·&nbsp; **[Method](#method)** &nbsp;·&nbsp; **[Reproduce](#reproduce)** &nbsp;·&nbsp; **[Plan and budget](#plan-and-budget)** &nbsp;·&nbsp; **[Limitations](#limitations)**
 
+English · [简体中文](README.zh-CN.md)
+
 </div>
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) can think before it answers, or answer directly. **How much accuracy does
@@ -27,34 +29,41 @@ noise. Here each of the three is measured first.
 
 <!-- status:start -->
 > [!NOTE]
-> **Status.** The evaluation works end to end on the real model: 72 answers so far, on a CPU. The baseline on all 3,642 problems
-> waits for a GPU and is [one click away](#reproduce). Qwen4 has not been trained yet.
+> **Status.** The untouched model is scored on the first 50 problems of each benchmark, thinking and direct, on one NVIDIA A100-SXM4-80GB (2026-12-24).
+> All 3,642 problems are next, [one click away](#reproduce). Qwen4 has not been trained yet.
 <!-- status:end -->
 
 ## Results
 
 <!-- results:start -->
-### First run on the real model
+### Baseline on the first 50 problems of each benchmark
+
+| Benchmark | Problems | Thinking | 95% CI | Tokens | Direct | 95% CI | Tokens |
+|:--|--:|--:|:-:|--:|--:|:-:|--:|
+| GSM8K | 50 | **96.0%** | 86.5 - 98.9 | 290 | **100.0%** | 92.9 - 100.0 | 238 |
+| MATH-500 | 50 | **98.0%** | 89.5 - 99.6 | 951 | **96.0%** | 86.5 - 98.9 | 578 |
+| ARC-Challenge | 50 | **100.0%** | 92.9 - 100.0 | 233 | **100.0%** | 92.9 - 100.0 | 148 |
+| LogiQA | 50 | **86.0%** | 73.8 - 93.0 | 1,114 | **76.0%** | 62.6 - 85.7 | 989 |
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/answers-dark.svg">
-  <img src="assets/figures/answers-light.svg" width="100%" alt="Tokens written per answer, one mark per answer, right or wrong. GSM8K: 12 of 12 right when thinking, mean 240 tokens; 12 of 12 when answering directly, mean 246. MATH-500: 11 of 12 right when thinking, mean 1337 tokens; 11 of 12 when answering directly, mean 792. ARC-Challenge: 12 of 12 right when thinking, mean 138 tokens; 12 of 12 when answering directly, mean 194.">
+  <source media="(prefers-color-scheme: dark)" srcset="results/gpu-a100-limit50/accuracy_by_tokens-dark.svg">
+  <img src="results/gpu-a100-limit50/accuracy_by_tokens-light.svg" width="100%" alt="Share of problems answered correctly within a token budget, per benchmark, thinking and direct">
 </picture>
 </p>
 
-A 2-bit build of the released model runs on a 4-core CPU. It answered the first 12 problems of three test sets in both modes: **35 of 36 right when thinking, 35 of 36 when answering directly**, no failed request,
-71 of 72 answers in the required format. Both missed the same MATH-500 problem: the direct answer was wrong, and the
-thought reached the limit of 8,192 tokens. Direct answers were not shorter (median 264 tokens against 227): without thinking, the
-model writes its steps into the answer. Every answer with its score: [thinking](results/cpu-smoke/), [direct](results/cpu-smoke-nothink/).
+**What thinking buys:** +2.0 points over all 200 problems (95% CI -2.0 to +6.0, exact McNemar p = 0.454).
 
-This shows that the pipeline works on the real model. It is not the baseline: with 12 problems, even a perfect score is compatible
-with a true accuracy of 76%. LogiQA is left to the GPU: its first answers ran to about 2,000 tokens, too slow for this CPU.
+Base model, one sample per problem, max 16,384 completion tokens, run 2026-12-24. Thinking: reasoning effort `high`, temperature 1.0, top-p 0.95, top-k 20. Direct: effort `off`, temperature 0.7, top-p 0.8, top-k 20.
 
-### Baseline on all 3,642 problems
+Hardware: 1x NVIDIA A100-SXM4-80GB (driver 610.43.02); checkpoint `Qwen/Qwen4-35B-A3B-FP8`; vLLM 0.1.dev26393+gf247de72b, reasoning parser `qwen4`, KV cache: vLLM default (model dtype); evaluation wall time 0h04m, 449 completion tokens/s; platform: Thunder Compute, gpu=A100XL.
 
-Waits for a GPU. [One click](#reproduce) rents an H100 on Lium for at most $10, runs both modes, recomputes every number from the raw
-answers, and fills in this section, whatever it shows.
+**Partial run:** 200 of the 3,642 problems. Over all four, thinking is not yet clearly better than answering directly; only
+LogiQA leans its way. The full run decides which mode is trained ([research plan](docs/research_plan.md)).
+
+Every output with its score: [`results/gpu-a100-limit50/`](results/gpu-a100-limit50/) · full table: [`RESULTS.md`](results/gpu-a100-limit50/RESULTS.md) · direct: [`results/gpu-a100-limit50-nothink/`](results/gpu-a100-limit50-nothink/)
+
+The first run of this pipeline on the real model used a 2-bit build on a CPU: [`results/cpu-smoke/`](results/cpu-smoke/)
 <!-- results:end -->
 
 ## Checked before any training
@@ -180,15 +189,15 @@ Start with the [checks on two GPUs](docs/gate0_smoke_test.md).
 
 ## Plan and budget
 
-About **120 H200 GPU-hours** (\$449 to \$694 at Lium's prices), after the baseline. A stage that fails its check ends the spending.
+About **97 H200 GPU-hours** (\$362 to \$559 at Lium's prices), after the baseline. A stage that fails its check ends the spending.
 
 | Stage | Passes when | H200 hours |
 |:--|:--|--:|
 | **1. Baseline** | all 3,642 problems scored in both modes, every number recomputed from the raw answers | none: one H100, at most $10 |
-| **2. Sampling and SFT** | the chosen checkpoint is at least as good as the untouched model on validation | 31 |
-| **3. Async GRPO** | the reward rises, and the same holds on validation | 43 |
-| **4. Comparison** | three models, 8 answers per problem; report, adapters and all answers published | 22 |
-| Reserve, 25% | | 24 |
+| **2. Sampling and SFT** | the chosen checkpoint is at least as good as the untouched model on validation | 21 |
+| **3. Async GRPO** | the reward rises, and the same holds on validation | 42 |
+| **4. Comparison** | three models, 8 answers per problem; report, adapters and all answers published | 15 |
+| Reserve, 25% | | 19 |
 
 [How the hours are derived](docs/compute_budget.md)
 
