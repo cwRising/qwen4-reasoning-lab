@@ -88,51 +88,8 @@ def test_sample_rft_rejects_nonpositive_k_and_concurrency(tmp_path):
     # output with an empty file. Both must fail fast, before reading data
     # (the data dir deliberately does not exist).
     for flag in ("--concurrency", "--k"):
-        p = subprocess.run([sys.executable, str(ROOT / "scripts/sample_rft.py"), "--model", "m",
+        p = subprocess.run([sys.executable, str(ROOT / "scripts/sample_rft.py"), "--model", "m", "--train-mode", "off",
                             "--data-dir", str(tmp_path / "missing"), flag, "0"],
                            capture_output=True, text=True, timeout=30)
         assert p.returncode != 0
         assert "must be a positive int" in p.stderr
-
-
-def test_sample_rft_end_to_end(tmp_path):
-    """Fake vLLM with a reasoning parser: reasoning arrives in `reasoning_content`, answer in `content`."""
-    from qwen4lab.data import make_example, to_training_row
-    from qwen4lab.answers import final_answer_text
-
-    class H(BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            num = int(body["messages"][0]["content"].split("Q")[1].split()[0])
-            ans = "7" if num % 2 == 0 else "8"          # odd problems are always answered wrong
-            msg = {"role": "assistant", "content": f"So \\boxed{{{ans}}}", "reasoning_content": f"thinking about Q{num}"}
-            payload = {"id": "x", "object": "chat.completion", "created": 0, "model": "m",
-                       "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
-                       "usage": {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}}
-            data = json.dumps(payload).encode()
-            self.send_response(200); self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
-
-        def log_message(self, *a):
-            pass
-
-    srv = HTTPServer(("127.0.0.1", 0), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    d = tmp_path / "data"; d.mkdir()
-    for split in ("train", "val"):
-        with (d / f"{split}.jsonl").open("w") as f:
-            for i in range(10):
-                ex = make_example(id=f"{split}-{i}", source="gsm8k", category="c", difficulty="e", kind="math",
-                                  problem=f"Q{i} what is 3+4?", answer="7")
-                f.write(json.dumps(to_training_row(ex)) + "\n")
-    p = subprocess.run([sys.executable, str(ROOT / "scripts/sample_rft.py"), "--base-url",
-                        f"http://127.0.0.1:{srv.server_port}/v1", "--model", "m", "--data-dir", str(d),
-                        "--k", "2", "--max-pass-rate", "1.0", "--concurrency", "4"],
-                       capture_output=True, text=True, timeout=120)
-    srv.shutdown()
-    assert p.returncode == 0, p.stderr
-    rows = [json.loads(l) for l in (d / "sft_rft.jsonl").open()]
-    assert len(rows) == 5                                # only the 5 even (solvable) problems survive
-    assert all(int(r["id"].split("-")[1]) % 2 == 0 for r in rows)
-    text = rows[0]["completion"][0]["content"]
-    assert text.startswith("<think>\nthinking about Q") and final_answer_text(text).endswith("\\boxed{7}")

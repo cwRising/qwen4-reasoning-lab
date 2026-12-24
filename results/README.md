@@ -1,24 +1,23 @@
 # Results
 
-| directory | what | status |
-|---|---|---|
-| [`verifier-audit/`](verifier-audit/RESULTS.md) | grader audit on the four official test sets (CPU, `scripts/audit_verifier.py`) | done |
-| `baseline-gpu/` | base model on the four test sets, on a GPU (`scripts/gpu_baseline.sh`, or the Lium workflow) | pending its first GPU run |
-| `sft/`, `grpo/` | the two training arms, and their paired comparison tables (`scripts/compare_results.py`) | Gates 2-3 |
+| Directory | What | Status |
+|:--|:--|:--|
+| [`cpu-smoke/`](cpu-smoke/README.md), [`cpu-smoke-nothink/`](cpu-smoke-nothink/RESULTS.md) | first run on the real model: 2-bit build on a CPU, 12 problems from each of three benchmarks, thinking and direct | done; a pipeline check, not the baseline |
+| [`cpu-grpo/`](cpu-grpo/README.md) | the real GRPO training loop on a small model, without a GPU | done; a check of the code, says nothing about Qwen4 |
+| [`verifier-audit/`](verifier-audit/RESULTS.md) | the graders against 44,986 answers whose verdict is known | done |
+| [`data-audit/`](data-audit/summary.json) | what overlapped the test sets in 23,468 training rows, and the ids that were dropped | done |
+| `baseline-gpu/`, `baseline-gpu-nothink/` | the untouched model on all 3,642 problems, in both modes | needs its GPU run |
+| `sft/`, `grpo/` | the two training arms and their comparison with the baseline | Gates 2 to 4 |
 
 Each run of `scripts/evaluate.py` writes one directory:
 
-| file | contents |
-|---|---|
-| `summary.json` | per-benchmark accuracy, 95% bootstrap CI, format / truncation / cutoff / request-error rates, mean completion tokens, serving provider; the exact arguments (API key redacted), git commit, package versions and sha256 of every test file |
-| `samples_<benchmark>.jsonl` | every model output with its gold answer and score (`--save-reasoning` adds the thinking text) |
-| `environment.json` | GPU runs: GPU, driver, vLLM/torch versions, checkpoint, reasoning parser, KV-cache flags, the exact serve command, wall time and throughput |
-| `RESULTS.md` | the markdown table from `scripts/results_table.py` |
+| File | Contents |
+|:--|:--|
+| `summary.json` | accuracy with its 95% interval, format, truncation, token-limit and request-error rates, mean tokens; the exact arguments (API key redacted), git commit, package versions, sha256 of every test file |
+| `samples_<benchmark>.jsonl` | one record per answer: the model's text, the gold answer, the verdict, the token count (`--save-reasoning` adds the thinking) |
+| `environment.json` | hardware, serving software, checkpoint, serve command, wall time, throughput |
+| `RESULTS.md` | the table made by `scripts/results_table.py` |
 
-`smoke*/` directories are git-ignored.
-
-Reporting rules: all four benchmarks are always reported (including regressions), with sample counts, 95% bootstrap CIs
-on paired differences and exact McNemar p-values; checkpoints are chosen on the validation split only; failed and null
-runs are published too. A run is published only once its request error rate is 0 on every benchmark (re-run with
-`--resume` until it is) and `scripts/verify_run.py <run-dir> --data-dir data/processed` has recomputed every
-number from the raw `samples_*.jsonl` logs and re-scored every output (see `docs/run_audit.md`).
+A run is published only after `python scripts/verify_run.py <directory> --data-dir data/processed` has recomputed every number from
+the raw answers and graded every answer again ([docs/run_audit.md](../docs/run_audit.md)). How runs are compared:
+[docs/statistics.md](../docs/statistics.md).

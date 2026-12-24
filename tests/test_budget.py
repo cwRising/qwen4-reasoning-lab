@@ -1,18 +1,47 @@
+from pathlib import Path
+
 import pytest
 
-from qwen4lab.budget import DEFAULT_PLAN, cost, gpu_hours, max_gpu_hours, scenarios
+from qwen4lab.budget import (
+    DEFAULT_PLAN,
+    cost,
+    gate_hours,
+    gpu_hours,
+    max_gpu_hours,
+    plan_table,
+    price_table,
+    scenarios,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
 
 
-def test_default_plan_matches_documented_numbers():
-    assert gpu_hours() == 185.0                       # 2*65 + 1*35 + 2*10
-    assert cost(DEFAULT_PLAN, 3.75) == pytest.approx(693.75)
-    assert cost(DEFAULT_PLAN, 4.46) == pytest.approx(825.10)
+def test_documented_budget_is_the_computed_one():
+    text = (DOCS / "compute_budget.md").read_text()
+    assert plan_table() in text and price_table() in text
+    assert f"**{gpu_hours():.0f} H200 GPU-hours**" in text
 
 
-def test_price_sensitivity_flags_overrun_at_high_prices():
-    low, mid, high = scenarios(prices=(3.73, 4.46, 5.76))
-    assert low["fits_grant"] and mid["fits_grant"]
-    assert not high["fits_grant"] and high["cost"] == pytest.approx(1065.6)   # why the plan needs a gate
+@pytest.mark.parametrize("page", ["README.md", "docs/lium_application.md"])
+def test_every_page_asks_for_the_computed_hours(page):
+    text, gates = (ROOT / page).read_text(), gate_hours()
+    assert sum(gates.values()) == round(gpu_hours())
+    assert f"**{gpu_hours():.0f} H200 GPU-hours**" in text or f"**Request: {gpu_hours():.0f} H200 GPU-hours.**" in text
+    rows = [line for line in text.splitlines() if line.startswith("|")]
+    for stage, key in (("Sampling", "2"), ("GRPO", "3"), ("omparison", "4"), ("Reserve, 25%", "reserve")):
+        assert any(stage in row and row.rstrip(" |").endswith(f"| {gates[key]}") for row in rows), (page, stage, gates[key])
+
+
+def test_hours_count_every_gpu_and_the_reserve():
+    plan = [("a", 2, 3.0), ("b", 1, 4.0)]
+    assert gpu_hours(plan, reserve=0) == 10.0 and gpu_hours(plan, reserve=0.25) == 12.5
+    assert cost(plan, 4.0) == pytest.approx(50.0)
+
+
+def test_scenarios_flag_a_grant_that_is_too_small():
+    low, _, high = scenarios(DEFAULT_PLAN, prices=(3.73, 4.46, 5.76), grant=gpu_hours() * 5)
+    assert low["fits_grant"] and not high["fits_grant"] and high["cost"] == pytest.approx(5.76 * gpu_hours())
 
 
 def test_max_gpu_hours():

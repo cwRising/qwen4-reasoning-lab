@@ -1,0 +1,26 @@
+{
+  "what": "scripts/train_grpo.py on a CPU: Qwen3-0.6B, direct mode, two-digit additions in at most 48 tokens",
+  "model": "Qwen/Qwen3-0.6B",
+  "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+  "args": {
+    "updates": 8,
+    "lr": 2e-05,
+    "token_budget": 768,
+    "seed": 1,
+    "threads": 2
+  },
+  "updates": 8,
+  "minutes": 11.4,
+  "answers_generated": 615,
+  "adapters_served": 8,
+  "right_before": 0.277,
+  "right_last_2_updates": 0.959,
+  "tokens_before": 47.2,
+  "tokens_last_2_updates": 35.6,
+  "versions": {
+    "torch": "2.15.0+cpu",
+    "transformers": "5.27.1",
+    "trl": "1.20.0"
+  },
+  "github_job": "https://github.com/cwRising/qwen4-reasoning-lab/actions/runs/51507725784/job/159181396527"
+}

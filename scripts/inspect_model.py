@@ -7,7 +7,6 @@ import re
 from collections import Counter
 
 import torch
-from accelerate import init_empty_weights
 from transformers import AutoConfig, AutoModelForMultimodalLM
 
 
@@ -21,7 +20,9 @@ def main():
     ap.add_argument("--model", default="Qwen/Qwen4-35B-A3B")
     a = ap.parse_args()
     cfg = AutoConfig.from_pretrained(a.model)
-    with init_empty_weights():
+    # torch's meta device allocates nothing. accelerate's init_empty_weights builds each tensor on the CPU first
+    # and then moves it, which asks for 82 GB for Qwen4's n-gram table alone.
+    with torch.device("meta"):
         model = AutoModelForMultimodalLM.from_config(cfg)
     total = sum(p.numel() for p in model.parameters())
     print(f"total parameters: {total/1e9:.1f}B  (BF16 weights ~ {total*2/1e9:.0f} GB)")

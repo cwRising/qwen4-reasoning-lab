@@ -9,7 +9,7 @@ run and the README table:
 ```bash
 bash scripts/gpu_baseline.sh                                  # or scripts/evaluate.py ...
 python scripts/verify_run.py results/baseline-gpu --data-dir data/processed
-python scripts/update_readme_results.py results/baseline-gpu   # only after the gate passes
+python scripts/update_readme_results.py results/baseline-gpu --nothink results/baseline-gpu-nothink   # after both pass
 ```
 
 Exit code `0` means publishable, `1` means not (every reason is listed), `2` is a usage error.
@@ -22,7 +22,7 @@ Per benchmark, from the raw `samples_<set>.jsonl` records — never trusting `su
 - **Completeness.** Every problem has exactly the requested sample indices (`0..n_samples-1`),
   no duplicates, and consistent source/category/kind/gold answer across its samples. All four
   benchmarks must be present; a `--limit` smoke run is refused as a result.
-- **Arithmetic.** Accuracy (mean of per-problem means), the bootstrap 95% CI, format /
+- **Arithmetic.** Accuracy (mean of per-problem means), its 95% interval, format /
   truncation / token-limit / request-error rates, mean completion tokens, per-category
   numbers and served-model/provider counts are recomputed and must equal `summary.json`.
 - **Scoring invariants.** A correct answer is well-formed; truncated thinking and failed

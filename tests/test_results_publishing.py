@@ -61,7 +61,7 @@ def test_update_readme_replaces_only_the_marked_block(repo):
     assert "| LogiQA | 651 | **50.0%** |" in text
     assert "Hardware: 1x NVIDIA H100 80GB HBM3" in text and "run 2026-12-24" in text
     assert "[`results/baseline-gpu/`](results/baseline-gpu/)" in text
-    assert "thinking_budget.png" not in text                  # no figure file, no image tag
+    assert "accuracy_by_tokens" not in text                  # no figure file, no image tag
     # idempotent: a second run gives the same file
     subprocess.run([sys.executable, str(ROOT / "scripts/update_readme_results.py"), str(run), "--readme", str(readme)],
                    check=True, capture_output=True, timeout=60)
@@ -82,7 +82,39 @@ def test_the_real_readme_has_the_markers():
 
 def test_update_readme_embeds_the_figure_when_present(repo):
     tmp, run, readme = repo
-    (run / "thinking_budget.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (run / "accuracy_by_tokens-light.svg").write_text("<svg/>")
     subprocess.run([sys.executable, str(ROOT / "scripts/update_readme_results.py"), str(run), "--readme", str(readme)],
                    check=True, capture_output=True, timeout=60)
-    assert '<img src="results/baseline-gpu/thinking_budget.png"' in readme.read_text()
+    assert '<img src="results/baseline-gpu/accuracy_by_tokens-light.svg"' in readme.read_text()
+
+
+def publish(readme: Path, run: Path) -> str:
+    subprocess.run([sys.executable, str(ROOT / "scripts/update_readme_results.py"), str(run), "--readme", str(readme)],
+                   check=True, capture_output=True, timeout=60)
+    return " ".join(readme.read_text().split())
+
+
+def test_the_homepage_stays_true_after_the_gpu_run(repo):
+    """The one-click run rewrites the status and the results. No other sentence may still say that the baseline is missing."""
+    tmp, run, readme = repo
+    readme.write_text((ROOT / "README.md").read_text())
+    (tmp / "results/cpu-smoke").mkdir()
+    (tmp / "results/cpu-smoke/README.md").write_text("first run")
+    text = publish(readme, run)
+    for stale in ("aits for a GPU", "one click away", "answers so far", "First run on the real model"):
+        assert stale not in text
+    assert ("The untouched model is scored on all 1,970 problems, on one NVIDIA H100 80GB HBM3 (2026-12-24). "
+            "Qwen4 has not been trained yet.") in text
+    assert "### Baseline on all 1,970 problems" in text and "[`results/cpu-smoke/`](results/cpu-smoke/)" in text
+
+
+def test_the_homepage_shows_what_the_first_run_measured():
+    text = " ".join((ROOT / "README.md").read_text().split())
+    if "First run on the real model" not in text:
+        pytest.skip("the GPU baseline has replaced it")
+    runs = {mode: [json.loads(line) for p in (ROOT / "results" / d).glob("samples_*.jsonl") for line in p.open()]
+            for mode, d in (("thinking", "cpu-smoke"), ("direct", "cpu-smoke-nothink"))}
+    right = {mode: sum(r["correct"] for r in recs) for mode, recs in runs.items()}
+    n = len(runs["direct"])
+    assert n == len(runs["thinking"]) and f"{2 * n} answers so far" in text
+    assert f"{right['thinking']} of {n} right when thinking, {right['direct']} of {n} when answering directly" in text

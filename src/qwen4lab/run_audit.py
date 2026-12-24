@@ -35,6 +35,8 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qsl, urlsplit
 
+from .stats import wilson_interval
+
 DEFAULT_SETS = ("gsm8k", "math500", "arc_challenge", "logiqa")
 
 # Fields scripts/evaluate.py writes per record (qwen4lab.evaluation.run_eval).
@@ -166,7 +168,11 @@ def recompute_summary(records: list) -> dict:
         "by_category": {c: {"n": len(v), "accuracy": sum(v) / len(v)}
                         for c, v in sorted(by_category.items())},
     }
-    ci = bootstrap_ci(accuracies.values())
+    # The rule of evaluation.accuracy_ci: Wilson for right-or-wrong problems, else a bootstrap over problems.
+    if all(a in (0.0, 1.0) for a in accuracies.values()):
+        ci = wilson_interval(sum(accuracies.values()), len(accuracies))
+    else:
+        ci = bootstrap_ci(accuracies.values())
     if ci is not None:
         out["ci95"] = [ci[0], ci[1]]
     for key in ("served_model", "provider"):

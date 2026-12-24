@@ -12,24 +12,44 @@ import random
 from collections import defaultdict
 from numbers import Real
 
-from .answers import DEFAULT_FMT, ReasoningFormat
 from .prompts import build_messages
 
 
-def render_completion(reasoning: str, content: str, fmt: ReasoningFormat = DEFAULT_FMT) -> str:
-    """Assistant text with the reasoning block, laid out like Qwen3-style templates.
+def pass_rates(samples: list[dict]) -> dict[str, float]:
+    """Share of each problem's samples that are correct."""
+    by_id: dict[str, list[bool]] = defaultdict(list)
+    for s in samples:
+        by_id[s["id"]].append(bool(s["correct"]))
+    return {pid: sum(ok) / len(ok) for pid, ok in by_id.items()}
 
-    The exact whitespace must be confirmed with scripts/check_template.py (UNVERIFIED for Qwen4).
-    """
-    return f"{fmt.open_tag}\n{reasoning.strip()}\n{fmt.close_tag}\n\n{content.strip()}"
+
+def grpo_prompt_ids(rates: dict[str, float]) -> set[str]:
+    """Problems solved sometimes: the only ones whose groups of samples carry a relative reward."""
+    return {pid for pid, rate in rates.items() if 0 < rate < 1}
+
+
+def answer_caps(samples: list[dict]) -> dict[str, int]:
+    """Median length, in tokens, of the right answers to each source's problems."""
+    lengths: dict[str, list[int]] = defaultdict(list)
+    for s in samples:
+        if s["correct"]:
+            lengths[s["source"]].append(s["completion_tokens"])
+    return {source: sorted(n)[(len(n) - 1) // 2] for source, n in sorted(lengths.items())}
+
+
+def within_caps(records: list[dict], caps: dict[str, int]) -> list[dict]:
+    """The same records when length is the target: an answer longer than its source's cap no longer counts as right."""
+    return [r | {"correct": r["correct"] and r["completion_tokens"] <= caps["math" if r["source"] == "math500" else r["source"]]}
+            for r in records]
 
 
 def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: float = 1.0,
-               seed: int = 0) -> list[dict]:
-    """samples: dicts with id, correct, format_ok, thinking_truncated, finish_reason, reasoning, content.
+               seed: int = 0, rates: dict[str, float] | None = None, thinking: bool = True) -> list[dict]:
+    """samples: records of evaluation.run_eval, with their reasoning kept if they were written with `thinking` on.
 
     * only correct + well-formatted + non-truncated samples are eligible;
-    * problems solved in more than `max_pass_rate` of attempts are skipped (little to learn from);
+    * problems solved in more than `max_pass_rate` of attempts are skipped (little to learn from). `rates` gives the
+      pass rates of the mode being trained when the samples come from another one;
     * up to `max_per_problem` eligible samples are drawn at random (not 'shortest', which would bias
       the tuned model toward shorter thinking).
     """
@@ -46,22 +66,31 @@ def select_rft(samples: list[dict], max_per_problem: int = 1, max_pass_rate: flo
     by_id: dict[str, list[dict]] = defaultdict(list)
     for s in samples:
         by_id[s["id"]].append(s)
+    rates = pass_rates(samples) if rates is None else rates
     out = []
     for pid in sorted(by_id):
         group = by_id[pid]
-        pass_rate = sum(bool(s["correct"]) for s in group) / len(group)
-        if pass_rate > max_pass_rate:
+        if rates[pid] > max_pass_rate:
             continue
         ok = [s for s in group if s["correct"] and s["format_ok"] and not s["thinking_truncated"]
-              and s.get("finish_reason") == "stop" and s.get("reasoning")]
+              and s.get("finish_reason") == "stop" and (s.get("reasoning") or not thinking)]
         rng.shuffle(ok)
         out += ok[:max_per_problem]
     return out
 
 
-def to_sft_row(ex: dict, sample: dict, fmt: ReasoningFormat = DEFAULT_FMT) -> dict:
-    """TRL prompt-completion (conversational) row; loss is computed on the completion only."""
-    return {"id": ex["id"], "source": ex["source"],
-            "prompt": build_messages(ex),
-            "completion": [{"role": "assistant",
-                            "content": render_completion(sample["reasoning"], sample["content"], fmt)}]}
+def to_sft_row(ex: dict, sample: dict, think: bool = True) -> dict:
+    """TRL prompt-completion (conversational) row; loss is computed on the completion only.
+
+    think=False teaches the direct mode: the verified answer alone, under a prompt rendered with
+    reasoning_effort=off (which already contains the empty <think></think>).
+
+    The thinking goes into `reasoning_content`, never into `content`: Qwen4's chat template writes
+    <think>{reasoning_content}</think>{content} itself, so tags inside `content` would train the model on
+    <think></think><think>...</think>, a shape it must never produce.
+    """
+    answer = {"role": "assistant", "content": sample["output"].strip()}
+    if think:
+        answer["reasoning_content"] = sample["reasoning"].strip()
+    return {"id": ex["id"], "source": ex["source"], "prompt": build_messages(ex), "completion": [answer],
+            "chat_template_kwargs": {"reasoning_effort": "high" if think else "off"}}

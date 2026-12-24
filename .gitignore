@@ -13,6 +13,7 @@ hf_token*
 # generated data / run outputs (see data/README.md and results/README.md)
 data/raw/
 data/processed/*.jsonl
+data/processed/manifest.json
 outputs/
 runs/
 results/smoke*/

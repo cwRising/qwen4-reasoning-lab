@@ -69,7 +69,7 @@ def chips(items, x, y, size=16, gap=12, pad=16, char=9.2):
         w = pad * 2 + int(len(html.unescape(label)) * char)
         out.append(f'<rect x="{cx}" y="{y}" width="{w}" height="{size + 20}" rx="{(size + 20) // 2}" fill="#ffffff" '
                    f'fill-opacity="0.06" stroke="#7dd3fc" stroke-opacity="0.28"/>'
-                   f'<text x="{cx + w / 2}" y="{y + size + 5}" text-anchor="middle" font-size="{size}" fill="#cbd5e1" '
+                   f'<text x="{cx + w / 2}" y="{y + size + 7}" text-anchor="middle" font-size="{size}" fill="#cbd5e1" '
                    f'font-family="{FONT}" font-weight="500">{label}</text>')
         cx += w + gap
     return "".join(out)

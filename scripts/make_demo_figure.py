@@ -14,11 +14,12 @@ Nothing in it is a measurement and no number in it may be quoted as a result.
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
 
 import numpy as np
 
-from plot_figures import draw
+PURPLE, ORANGE = "#46168f", "#f7931e"
 
 # (benchmark, SFT accuracy start/end %, GRPO accuracy start/end %, length start/end in K tokens)
 # Starts are calibrated to published third-party scores for this model (GSM8K ~91, ARC-Challenge
@@ -30,6 +31,43 @@ PLAN = [
     ("LogiQA", (57.0, 64.5), (57.0, 67.0), (1.0, 2.6)),
 ]
 STEPS = np.arange(0, 151, 5)
+
+
+def draw(panels, xlabel: str, left_label: str, right_label: str, legend: tuple[str, str], out: Path, note: str = ""):
+    """panels: list of (title, x, purple_y, orange_y)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    cols = min(4, len(panels))
+    rows = math.ceil(len(panels) / cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(4.4 * cols + 1.2, 3.9 * rows + 1.0), squeeze=False)
+    handles = None
+    for ax, (name, x, y_left, y_right) in zip(axes.flat, panels):
+        ax2 = ax.twinx()
+        h1, = ax.plot(x, y_left, color=PURPLE, marker="o", markersize=4, linewidth=2)
+        h2, = ax2.plot(x, y_right, color=ORANGE, marker="s", markersize=4, linewidth=2)
+        handles = (h1, h2)
+        ax.set_title(name, fontsize=14, fontweight="bold")
+        ax.grid(True, linestyle="--", alpha=0.55)
+        ax.tick_params(axis="y", colors=PURPLE, labelsize=10)
+        ax2.tick_params(axis="y", colors=ORANGE, labelsize=10)
+        ax.tick_params(axis="x", labelsize=10)
+        ax.set_xlabel(xlabel, fontsize=10)
+    for ax in list(axes.flat)[len(panels):]:
+        ax.set_visible(False)
+    fig.text(0.008, 0.55, left_label, rotation=90, va="center", color=PURPLE, fontsize=15, fontweight="bold")
+    fig.text(0.992, 0.55, right_label, rotation=90, va="center", ha="right", color=ORANGE, fontsize=15,
+             fontweight="bold")
+    fig.legend(handles, legend, loc="lower center", ncol=2, frameon=True, fontsize=11)
+    if note:
+        fig.text(0.5, 0.995, note, ha="center", va="top", fontsize=9, color="#555555")
+    fig.tight_layout(rect=(0.03, 0.08, 0.97, 0.96 if note else 1.0))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # No date in SVG metadata: the same data must produce the same file, byte for byte.
+    fig.savefig(out, dpi=150, metadata={"Date": None} if out.suffix == ".svg" else None)
+    plt.close(fig)
+    return out
 
 
 def synthetic_series(start: float, end: float, rng: np.random.Generator,

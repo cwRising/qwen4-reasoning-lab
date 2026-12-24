@@ -66,14 +66,17 @@ def summary_for(records):
     for k, v in acc.items():
         by_cat[cat[k]].append(v)
     n = len(records)
-    try:
+    if set(acc.values()) <= {0.0, 1.0}:      # Wilson, as the roots of (x - p)^2 = z^2 x (1 - x) / n
+        m, p, z2 = len(acc), sum(acc.values()) / len(acc), 1.959963984540054 ** 2
+        a, b = 1 + z2 / m, 2 * p + z2 / m
+        root = (b * b - 4 * a * p * p) ** 0.5
+        ci = [(b - root) / (2 * a), (b + root) / (2 * a)]
+    else:
         import numpy as np
         v = np.array(list(acc.values()))
         rng = np.random.default_rng(0)
         means = v[rng.integers(0, v.size, size=(2000, v.size))].mean(axis=1)
         ci = [float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))]
-    except Exception:
-        ci = [0.0, 1.0]
     out = {"n_problems": len(per), "n_samples": n, "accuracy": sum(acc.values()) / len(acc),
            "ci95": ci,
            "format_rate": sum(r["format_ok"] for r in records) / n,

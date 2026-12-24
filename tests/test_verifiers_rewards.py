@@ -1,6 +1,7 @@
 import pytest
 
 from qwen4lab import verifiers
+from qwen4lab.answers import ReasoningFormat
 from qwen4lab.rewards import completion_text, make_rewards
 from qwen4lab.verifiers import format_ok, verify, verify_choice, verify_math
 
@@ -151,3 +152,50 @@ def test_rewards_accept_trl_extra_kwargs():
     r = correctness_reward(prompts=["p"], completions=["\\boxed{1}"], answer=["1"], kind=["math"],
                            id=["x"], source=["gsm8k"], trainer_state=object())
     assert r == [1.0]
+
+
+# --- what TRL really hands the rewards for Qwen4 (observed with TRL 1.20 and the model's own tokenizers) -----------
+CLOSE = 248069                                              # any id works: stands for </think>
+FMT = ReasoningFormat("<think>", "</think>", prefilled=True)
+
+
+def test_a_boxed_guess_in_an_unfinished_thought_earns_nothing():
+    # Qwen4's prompt already ends with <think> and its own tokenizer drops </think> when decoding, so TRL's text for a
+    # truncated thought has no tags at all. This used to be graded as a final answer and paid in full.
+    correct, form = make_rewards(FMT, (1.0, 0.1), close_token_id=CLOSE)
+    text = [{"role": "assistant", "content": "I guess \\boxed{7}, but let me double check"}]
+    kw = dict(answer=["7"], kind=["math"])
+    assert correct(completions=[text], completion_ids=[[5, 6, 7]], **kw) == [0.0]
+    assert form(completions=[text], completion_ids=[[5, 6, 7]], kind=["math"]) == [0.0]
+    assert correct(completions=[text], **kw) == [0.0]                                      # fails closed without ids too
+    assert correct(completions=[text], completion_ids=[[5, CLOSE, 7]], **kw) == [1.0]      # the thought did finish
+
+
+def test_messages_already_split_by_a_response_template():
+    correct, form = make_rewards(FMT, (1.0, 0.1), close_token_id=CLOSE)
+    msg = lambda content, **k: [{"role": "assistant", "content": content} | k]
+    comps = [msg("It is \\boxed{7}.", reasoning_content="3+4"), msg("", reasoning_content="maybe \\boxed{7}"),
+             msg("It is \\boxed{7}."), msg("It is \\boxed{8}.", reasoning_content="\\boxed{7}?")]
+    ids = [[1, CLOSE, 2], [1, 2], [CLOSE, 2], [1, CLOSE, 2]]
+    kw = dict(completions=comps, completion_ids=ids, kind=["math"] * 4)
+    assert correct(answer=["7"] * 4, **kw) == [1.0, 0.0, 1.0, 0.0]
+    assert form(**kw) == [0.1, 0.0, 0.1, 0.1]
+
+
+def test_rewards_survive_pickling_and_keep_their_names():
+    import pickle
+    for r in make_rewards(FMT, (1.0, 0.1), close_token_id=CLOSE):                          # TRL spawns a rollout process
+        back = pickle.loads(pickle.dumps(r))
+        assert (back.__name__, back.weight, back.fmt) == (r.__name__, r.weight, r.fmt)
+    assert [r.__name__ for r in make_rewards()] == ["correctness_reward", "format_reward"]
+    with pytest.raises(ValueError, match="unknown reward"):
+        type(correctness_reward)("speed")
+
+
+def test_with_a_length_cap_a_long_right_answer_earns_as_little_as_a_wrong_one():
+    correct, form = make_rewards(ReasoningFormat("<think>", "</think>", prefilled=False), (1.0, 0.1))
+    kw = dict(completions=["So \\boxed{7}"] * 3, completion_ids=[[1] * 5, [1] * 6, [1] * 5], kind=["math"] * 3, answer_cap=[5] * 3)
+    assert correct(answer=["7", "7", "8"], **kw) == [1.0, 0.0, 0.0]
+    assert form(**kw) == [0.1] * 3
+    with pytest.raises(ValueError, match="completion_ids"):                                # length unknown: never guess
+        correct(completions=["\\boxed{7}"], answer=["7"], answer_cap=[5])

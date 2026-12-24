@@ -10,7 +10,7 @@
 #
 # Environment overrides:
 #   MODEL, PORT, MAX_MODEL_LEN, GPU, LORA_RANK, SPEC=1 (MTP speculative decoding)
-#   REASONING_PARSER  qwen4 (vLLM builds after 0.35.0) or qwen3 (0.35.0: same <think> tags, thinking on)
+#   REASONING_PARSER  qwen4 (the image vllm/vllm-openai:qwen4), or qwen3: same <think> tags
 #   KV_FLAGS          KV-cache flags; default is the recipe's NVFP4 KV cache. KV_FLAGS="" = vLLM's default
 #   SERVED_NAME       --served-model-name (default: the model id)
 #   EXTRA_ARGS        anything else, appended verbatim

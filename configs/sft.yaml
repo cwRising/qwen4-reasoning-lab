@@ -1,16 +1,15 @@
 # LoRA SFT on rejection-sampled, verifier-checked traces (see docs/research_plan.md, Stage B).
 model_id: Qwen/Qwen4-35B-A3B
-processor_id: huggingface/Qwen4-35B-A3B-processor   # processor repo named in the official HF blog
+tokenizer: {repo: Qwen/Qwen4-35B-A3B, subfolder: tokenizer-compat}   # same as configs/grpo.yaml
 train_file: data/processed/sft_rft.jsonl            # produced by scripts/sample_rft.py
 val_file: data/processed/sft_rft_val.jsonl
 output_dir: outputs/sft
 
-lora:
+lora:                                  # same modules as configs/grpo.yaml, so the two arms differ only in the signal
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: all-linear           # wraps nn.Linear only; confirm what that covers with scripts/inspect_model.py
-  exclude_modules: ".*(visual|vision|merger).*"   # (unverified names) keep the vision tower frozen
+  target_modules: "model\\.language_model\\.layers\\.\\d+\\.(self_attn\\.[qkvo]_proj|linear_attn\\.(in_proj_qkv|in_proj_z|out_proj)|mlp\\.shared_expert\\.(gate|up|down)_proj)"
 
 train:
   max_length: 8192
@@ -19,7 +18,7 @@ train:
   learning_rate: 5.0e-5                # conservative: data is on-policy, goal is to *not* damage the base
   num_train_epochs: 1
   lr_scheduler_type: cosine
-  warmup_ratio: 0.03
+  warmup_steps: 0.03                   # a fraction below 1 is a ratio of all steps (warmup_ratio is gone in transformers 5)
   logging_steps: 5
   eval_strategy: steps
   eval_steps: 50

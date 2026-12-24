@@ -14,8 +14,14 @@ def pct(x):
     return f"{100 * x:.1f}"
 
 
+def top_k(args: dict) -> str:
+    return f", top-k {args['top_k']}" if args.get("top_k") else ""
+
+
 def hardware_line(env: dict) -> str:
-    """One sentence from the environment.json that scripts/gpu_baseline.sh writes."""
+    """One sentence from the environment.json that scripts/gpu_baseline.sh writes, or that describes a run without a GPU."""
+    if env.get("hardware"):
+        return f"Hardware: {env['hardware']}; checkpoint `{env.get('model')}`; {env.get('server')}."
     gpus = env.get("gpus") or []
     gpu = gpus[0]["name"] if gpus else "unknown GPU"
     pk = env.get("packages") or {}
@@ -38,7 +44,7 @@ def render(summary: dict, title: str = "", environment: dict | None = None) -> s
     extra = a.get("extra_body") or ""
     served = sorted({m for s in summary["sets"].values() for m in s.get("served_model_counts", {})})
     providers = sorted({p for s in summary["sets"].values() for p in s.get("provider_counts", {})})
-    git = prov.get("git") or {}
+    git, kept = prov.get("git") or {}, prov.get("answers_from_earlier_sessions")
     lines = []
     if title:
         lines += [f"### {title}", ""]
@@ -46,11 +52,12 @@ def render(summary: dict, title: str = "", environment: dict | None = None) -> s
         f"Model `{a['model']}` via `{a['base_url']}`"
         + (f" (served model: {', '.join(f'`{m}`' for m in served)})" if served else "")
         + (f"; upstream provider(s): {', '.join(providers)}" if providers else "") + ".",
-        f"Sampling: temperature {a['temperature']}, top-p {a['top_p']}, max {a['max_tokens']} completion tokens, "
+        f"Sampling: temperature {a['temperature']}, top-p {a['top_p']}{top_k(a)}, max {a['max_tokens']} completion tokens, "
         f"{a['n_samples']} sample(s) per problem, reasoning effort `{effort}`"
         + (f", extra body `{extra}`" if extra else "") + ".",
         f"Run {prov.get('started_utc', '?')} -> {prov.get('finished_utc', '?')} at commit "
-        f"`{(git.get('commit') or '?')[:12]}`{' (uncommitted changes)' if git.get('dirty') else ''}.",
+        f"`{(git.get('commit') or '?')[:12]}`{' (uncommitted changes)' if git.get('dirty') else ''}"
+        + (f"; {kept:,} of the answers come from earlier sessions of the same run" if kept else "") + ".",
     ]
     if environment:
         lines.append(hardware_line(environment))
@@ -69,7 +76,7 @@ def render(summary: dict, title: str = "", environment: dict | None = None) -> s
             f"| {name} | {s['n_problems']} | {pct(s['accuracy'])} | [{pct(lo)}, {pct(hi)}] | {pct(s['format_rate'])} | "
             f"{pct(s['truncated_thinking_rate'])} | {pct(s['length_cutoff_rate'])} | {pct(s['request_error_rate'])} | "
             f"{s['mean_completion_tokens']:.0f} |")
-    lines += ["", "CI: 95% bootstrap interval over problems. Failed requests and truncated thinking are scored as wrong."]
+    lines += ["", "CI: 95% interval over problems (Wilson with one answer per problem, bootstrap with several). Failed requests and truncated thinking are scored as wrong."]
     if a.get("limit"):
         lines.append(f"**Partial run:** only the first {a['limit']} problems of each benchmark (--limit).")
     if any(s.get("request_error_rate") for s in summary["sets"].values()):

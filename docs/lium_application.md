@@ -1,70 +1,66 @@
-# Lium GPU grant: re-application
+# Lium GPU grant: second request
 
-How Lium takes requests ([lium.io/grants](https://lium.io/grants)): email **support@lium.io from the address of your
-Lium account**, say what you are building, link to it, and list the **GPU model and the hours** you need. There is no
-fixed amount; credit expires within 90 days; requests that credit Lium publicly are prioritised. The first request was
-declined because "the project repository does not yet show a working baseline evaluation with results".
+Lium takes requests by email ([lium.io/grants](https://lium.io/grants)): write to **support@lium.io from the address of your Lium
+account**, say what you are building, link to it, and name the **GPU model and the hours**. Credit expires after 90 days, and
+requests that credit Lium publicly are preferred. The first request was declined because "the project repository does not yet show
+a working baseline evaluation with results".
 
 ## Before sending
 
-- [ ] Run **Actions > GPU baseline on Lium** (see the README, *Reproduce*). It runs on a Lium GPU, which is itself
-      evidence for this request, and commits `results/baseline-gpu/` plus the README table. A new account's $5
-      signup credit covers part of it (one H100 for about 2-3 hours).
-- [ ] The README's *Results* section shows the table (the workflow fills it in; check the numbers look sane).
-- [ ] Re-derive [compute_budget.md](compute_budget.md) from the measured `completion_tokens_per_second` in
-      `results/baseline-gpu/environment.json`, and update the hours below to match.
-- [ ] Fill in every `[bracketed]` item below.
+- [ ] Run **Actions → GPU baseline on Lium** (README, *Reproduce*). It runs on a Lium GPU and commits both runs and the table on the
+      homepage. The $5 signup credit covers part of it.
+- [ ] Look at the homepage: the *Results* section now shows the baseline.
+- [ ] Put the measured tokens per answer and speed into [`budget.py`](../src/qwen4lab/budget.py), run
+      `python -m qwen4lab.budget`, and copy the new hours to [compute_budget.md](compute_budget.md), the README and the table below.
+- [ ] Apply the rule of [research_plan.md](research_plan.md), *Gate 1*, and keep the matching target below.
+- [ ] Fill in every `[bracket]`.
 
 ---
 
-**To:** support@lium.io (from your Lium account's email address)
-**Subject:** GPU grant request: Qwen4 Reasoning Lab (baseline now run on Lium, results in the repo)
+**To:** support@lium.io
+**Subject:** GPU grant request: Qwen4 Reasoning Lab (baseline now in the repository, run on Lium)
 
 Hi Lium team,
 
-Thank you for reviewing my earlier request (Qwen4-35B-A3B reasoning study). You declined it because the repository did
-not yet show a working baseline evaluation with results. It now does, and the baseline was run on a Lium GPU.
+You declined my first request because the repository did not yet show a working baseline evaluation with results. It does now, and
+the baseline ran on a Lium GPU: https://github.com/cwRising/qwen4-reasoning-lab#results
 
-**What I am building.** An open, statistically careful study of verifiable-reward fine-tuning for Qwen4-35B-A3B
-(Apache-2.0). Two arms, LoRA SFT on verifier-accepted self-generated reasoning traces and asynchronous GRPO with LoRA,
-are compared with the untouched model on four official test sets using paired bootstrap confidence intervals and exact
-McNemar tests. Null or negative results will be published too.
-Repository: https://github.com/cwRising/qwen4-reasoning-lab
+**The question.** Qwen4-35B-A3B can think before it answers, or answer directly. How much accuracy does thinking add, and can it be
+trained into the direct answers with rewards that a program can check? I compare two LoRA adapters, SFT on the model's own verified
+answers and async GRPO, with the untouched model.
 
-**Baseline (run on Lium).** The untouched model on all four official test sets, 3,642 problems, on one Lium
-[H100] pod, through the repository's own pipeline (vLLM [version], [FP8] checkpoint), with every per-problem output
-committed: https://github.com/cwRising/qwen4-reasoning-lab#results
+**Baseline.** All 3,642 problems of four official test sets, both modes, one [H100]. Every answer is in the repository, and every
+number is recomputed from them before it is published.
 
-| Benchmark | Accuracy | 95% CI | Hit token limit |
-|---|---|---|---|
-| GSM8K | [x]% | [lo - hi] | [x]% |
-| MATH-500 | [x]% | [lo - hi] | [x]% |
-| ARC-Challenge | [x]% | [lo - hi] | [x]% |
-| LogiQA | [x]% | [lo - hi] | [x]% |
+| Benchmark | Thinking | Tokens | Direct | Tokens |
+|---|---|---|---|---|
+| GSM8K | [x]% | [n] | [x]% | [n] |
+| MATH-500 | [x]% | [n] | [x]% | [n] |
+| ARC-Challenge | [x]% | [n] | [x]% | [n] |
+| LogiQA | [x]% | [n] | [x]% | [n] |
 
-[One sentence on what this implies: which benchmarks have headroom and are training targets, which are saturated
-and become regression guards.] Measured throughput was [N] completion tokens/s on one [H100], which the budget below
-is based on.
+Thinking is worth [x] points over all problems (95% CI [lo] to [hi]). By the rule I fixed before the run, the training target is
+[more right answers in the direct mode / more right answers when thinking / the same right answers in fewer tokens].
 
-**Also in place.** A grader audit over all 3,642 problems (44,986 of 44,986 completions with a known verdict graded
-correctly; it found and fixed two grader bugs before any scoring), sha256-pinned test sets, 13-gram test-set
-decontamination with a C++ accelerator, and a CI test suite.
+**What was checked before asking for compute.** The graders judge all 44,986 answers with a known verdict correctly. 206 training
+rows that overlapped a test set were removed. The training code has run real TRL steps on a small random Qwen4 on a CPU. The four
+test sets together can show a gain of about 1.3 points.
 
-**Request: GPU model and hours** (released in gated stages; a failed gate stops the spend):
+**Request: 120 H200 GPU-hours.** A stage that fails its check ends the spending, and unused credit stays unused.
 
-| Stage | GPU | GPU-hours |
+| Stage | GPUs | GPU-hours |
 |---|---|---|
-| Rejection sampling + evaluation of each arm | 1x H100 | [35] |
-| LoRA SFT and async GRPO (one GPU serves rollouts with vLLM, one trains) | 2x H200 | [130] |
-| Reserve for reruns | H100/H200 | [20] |
-| **Total** | | **[185]** |
+| Sampling, SFT and its validation | 1x H200 | 31 |
+| Async GRPO: one GPU generates, one trains | 2x H200 | 43 |
+| Final comparison: three models, 8 answers per problem | 1x H200 | 22 |
+| Reserve, 25% | | 24 |
 
-**Deliverables.** LoRA adapters with model cards on Hugging Face, per-problem outputs for every evaluation, a paired
-comparison report, and all code and configs.
+The derivation is in the repository: https://github.com/cwRising/qwen4-reasoning-lab/blob/main/docs/compute_budget.md
 
-**Acknowledgement.** "GPU compute for this work was provided by Lium (lium.io)." in the README, in every model card and
-in the final report, plus a post on X when the results are out.
+**What you get.** Adapters with model cards on Hugging Face, every answer of every run, and a report that is published whatever it
+shows. "GPU compute for this work was provided by Lium (lium.io)" goes into the README, every model card and the report, plus a post
+on X when the results are out.
 
 Best regards,
-[Your name]
-[GitHub: cwRising · X: @your_handle]
+[your name]
+[GitHub: cwRising, X: @your_handle]

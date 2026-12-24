@@ -77,3 +77,10 @@ def test_extract_choice_uses_last_box():
 def test_gsm8k_gold():
     assert extract_gsm8k_gold("Natalia sold 48/2 = <<48/2=24>>24...\n#### 72") == "72"
     assert extract_gsm8k_gold("blah\n#### 1,234") == "1234"
+
+
+def test_prefilled_open_tag_makes_untagged_text_an_unfinished_thought():
+    raw = ReasoningFormat(prefilled=True)
+    assert split_reasoning("still thinking \\boxed{7}", raw) == ("still thinking \\boxed{7}", "", False)
+    assert split_reasoning("done</think>\\boxed{7}", raw) == ("done", "\\boxed{7}", True)
+    assert split_reasoning("\\boxed{7}") == ("", "\\boxed{7}", True)      # a server that strips the thinking

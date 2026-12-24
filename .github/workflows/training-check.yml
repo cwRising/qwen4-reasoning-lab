@@ -1,0 +1,52 @@
+name: training check
+
+# The training code with the real TRL, before any GPU is rented: a few SFT steps on a tiny random Qwen4, then the whole GRPO loop on
+# a small model that has to get better at its task. GitHub's machines have no GPU; see the two scripts for what that leaves out.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - configs/*.yaml
+      - scripts/train_*.py
+      - scripts/cpu_*.py
+      - src/qwen4lab/rewards.py
+      - src/qwen4lab/answers.py
+      - src/qwen4lab/verifiers.py
+      - .github/workflows/training-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  sft-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -q transformers==5.27.1 trl==1.20.0 peft==0.22.0 accelerate==1.16.0 datasets aiohttp xgrammar tiktoken -e ".[test]"
+      - run: python scripts/cpu_training_check.py
+      - run: python -m pytest -q tests/test_configs.py tests/test_training_pipeline.py tests/test_cpu_standin.py
+
+  grpo-loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -q transformers==5.27.1 trl==1.20.0 peft==0.22.0 accelerate==1.16.0 datasets aiohttp xgrammar tiktoken -e ".[test]"
+      - run: python scripts/cpu_grpo_check.py --seed ${{ matrix.seed }} --out runs/cpu-grpo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: grpo-loop-seed${{ matrix.seed }}
+          path: runs/cpu-grpo
+          if-no-files-found: ignore
