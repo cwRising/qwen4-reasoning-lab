@@ -18,6 +18,7 @@ outputs/
 runs/
 results/smoke*/
 logs/
+modal-out/
 wandb/
 # compiled native accelerator (built by scripts/build_native.sh)
 src/qwen4lab/_native/*.so

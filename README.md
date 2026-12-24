@@ -152,6 +152,12 @@ always removes the machine.
 bash scripts/gpu_baseline.sh
 ```
 
+**Baseline on Modal** (keeps running when the starting machine goes away; `status` and `fetch` bring the results back):
+
+```bash
+pip install modal==1.7.1 && modal deploy scripts/modal_baseline.py && python scripts/modal_baseline.py start
+```
+
 **Baseline through a hosted API:** [docs/baseline_api.md](docs/baseline_api.md)
 
 <details>

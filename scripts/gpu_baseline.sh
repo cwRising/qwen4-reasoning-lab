@@ -16,7 +16,10 @@
 # Checkpoint: BF16 (Qwen/Qwen4-35B-A3B, 113.6 GB) on GPUs with >= 130 GB (H200, B200), otherwise FP8
 # (Qwen/Qwen4-35B-A3B-FP8, 60.2 GB), which Hugging Face's own recipe serves on one 80 GB H100. MODEL overrides it.
 #
-# Overrides: MODEL, LIMIT, OUT, OUT_NOTHINK, CONCURRENCY, MAX_TOKENS, MAX_MODEL_LEN, PORT, VENV, REASONING_PARSER,
+# Several GPUs: TP=2 serves one model on GPUs 0 and 1 (tensor parallel), e.g. two 48 GB L40S. PLATFORM (free text, such as
+# "Modal, gpu=H200") is written into environment.json.
+#
+# Overrides: MODEL, LIMIT, OUT, OUT_NOTHINK, CONCURRENCY, MAX_TOKENS, MAX_MODEL_LEN, PORT, VENV, REASONING_PARSER, TP,
 #   KV_FLAGS (unset: vLLM's default KV cache, then FP8 KV if the server fails to start), MIN_CUDA (nightly install
 #   only), SKIP_INSTALL=1 (use the current Python environment), DATA_DIR, LOGS, HEALTH_TIMEOUT.
 set -euo pipefail
@@ -33,6 +36,7 @@ MAX_MODEL_LEN="${MAX_MODEL_LEN:-32768}"
 MAX_TOKENS="${MAX_TOKENS:-16384}"
 MIN_CUDA="${MIN_CUDA:-13.0}"
 ARCH="${ARCH:-Qwen4MoeForConditionalGeneration}"
+TP="${TP:-1}"                              # GPUs per server
 VENV="${VENV:-$HOME/venv-qwen4lab}"          # evaluation client only; vLLM keeps its own environment
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-2700}"   # model download + load + CUDA graph capture
 export HF_HOME="${HF_HOME:-$HOME/hf}"
@@ -50,6 +54,13 @@ nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv | tee
 VRAM_MIB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | tr -dc '0-9')
 CUDA_DRIVER=$(nvidia-smi | sed -n 's/.*CUDA Version: *\([0-9.]*\).*/\1/p' | head -n1)
 echo "GPU 0: ${VRAM_MIB} MiB; the driver supports CUDA ${CUDA_DRIVER:-unknown}"
+[[ "$TP" =~ ^[1-9][0-9]*$ ]] || die "TP must be a whole number of GPUs, got '$TP'"
+if (( TP > 1 )); then                      # read by scripts/serve_vllm_eval.sh
+  export GPU EXTRA_ARGS
+  GPU=$(seq -s, 0 $((TP - 1)))
+  EXTRA_ARGS="${EXTRA_ARGS:-} --tensor-parallel-size $TP"
+  echo "serving on GPUs $GPU (tensor parallel $TP)"
+fi
 
 # ---------------------------------------------------------------- vLLM
 # An SSH session does not inherit the image's environment; process 1 has it.
@@ -104,7 +115,7 @@ fi
 
 # ---------------------------------------------------------------- model, parser
 if [[ -z "${MODEL:-}" ]]; then
-  if (( VRAM_MIB >= 130000 )); then MODEL=Qwen/Qwen4-35B-A3B; else MODEL=Qwen/Qwen4-35B-A3B-FP8; fi
+  if (( VRAM_MIB * TP >= 130000 )); then MODEL=Qwen/Qwen4-35B-A3B; else MODEL=Qwen/Qwen4-35B-A3B-FP8; fi
 fi
 if [[ -z "${REASONING_PARSER:-}" ]]; then
   # Qwen4's parser is Qwen3's (the same <think> tags) plus an off switch for thinking, which this evaluation never
@@ -197,7 +208,7 @@ no_errors() {  # $1: run directory
 }
 record() {  # $1: run directory, $2: evaluation seconds
 MODEL="$MODEL" REASONING_PARSER="$REASONING_PARSER" KV_USED="$KV_USED" SERVE_CMD="$SERVE_CMD" \
-EVAL_SECONDS="$2" CUDA_DRIVER="$CUDA_DRIVER" MAX_MODEL_LEN="$MAX_MODEL_LEN" python3 - "$1" << 'EOF'
+EVAL_SECONDS="$2" CUDA_DRIVER="$CUDA_DRIVER" MAX_MODEL_LEN="$MAX_MODEL_LEN" TP="$TP" python3 - "$1" << 'EOF'
 import json, os, subprocess, sys
 from importlib import metadata
 from pathlib import Path
@@ -220,7 +231,8 @@ summary = json.loads((out / "summary.json").read_text())
 tokens = sum(s["mean_completion_tokens"] * s["n_samples"] for s in summary["sets"].values())
 secs = int(os.environ["EVAL_SECONDS"])
 env = {
-    "gpus": gpus, "gpu_count_visible": len(gpus), "gpu_used": "GPU 0 (CUDA_VISIBLE_DEVICES=0)",
+    "gpus": gpus, "gpu_count_visible": len(gpus), "gpu_used": f"CUDA_VISIBLE_DEVICES={os.environ.get('GPU', '0')}",
+    "tensor_parallel": int(os.environ["TP"]), "platform": os.environ.get("PLATFORM") or None,
     "cuda_driver_version": os.environ.get("CUDA_DRIVER") or None,
     "model": os.environ["MODEL"], "reasoning_parser": os.environ["REASONING_PARSER"],
     "kv_cache_flags": os.environ["KV_USED"] or "vLLM default (model dtype)",

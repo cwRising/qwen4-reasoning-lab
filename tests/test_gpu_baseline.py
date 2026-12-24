@@ -83,6 +83,11 @@ def write_exe(path: Path, text: str):
 
 @pytest.fixture
 def box(tmp_path):
+    return make_box(tmp_path)
+
+
+def make_box(tmp_path):
+    """A machine with stand-ins for nvidia-smi and vLLM, four tiny test sets, and the environment for gpu_baseline.sh."""
     from qwen4lab.data import make_example, to_training_row
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -190,6 +195,25 @@ def test_old_driver_is_refused_before_installing_the_nightly_build(box):
     p = run(env)
     assert p.returncode != 0 and "needs CUDA >= 13.0" in p.stderr
     assert not (tmp / "venv-vllm").exists() and not (tmp / "venv-qwen4lab").exists()
+
+
+def test_two_gpus_serve_one_model_and_are_recorded(box):
+    tmp, env, port = box
+    env.update(TP="2", PLATFORM="Modal, gpu=L40S:2")
+    p = run(env)
+    assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-3000:]
+    envj = json.loads((tmp / "out" / "environment.json").read_text())
+    assert envj["model"] == "Qwen/Qwen4-35B-A3B"             # 2 x 80 GB: room for the BF16 checkpoint
+    assert envj["tensor_parallel"] == 2 and envj["gpu_used"] == "CUDA_VISIBLE_DEVICES=0,1"
+    assert "--tensor-parallel-size 2" in envj["serve_command"] and envj["platform"] == "Modal, gpu=L40S:2"
+    assert "Hardware: 2x NVIDIA H100 80GB HBM3" in (tmp / "out" / "RESULTS.md").read_text()
+
+
+def test_bad_gpu_count_is_refused(box):
+    tmp, env, port = box
+    env["TP"] = "two"
+    p = run(env)
+    assert p.returncode != 0 and "TP must be a whole number" in p.stderr
 
 
 def test_script_is_valid_bash():

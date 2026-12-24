@@ -100,10 +100,11 @@ def scope(summary: dict) -> str:
 
 def status(run_dir: Path, both_modes: bool) -> str:
     summary, env_path = read(run_dir), run_dir / "environment.json"
-    gpus = (json.loads(env_path.read_text()).get("gpus") if env_path.exists() else None) or []
+    env = json.loads(env_path.read_text()) if env_path.exists() else {}
+    gpus, n = env.get("gpus") or [], env.get("tensor_parallel") or 1
     started = (summary.get("provenance") or {}).get("started_utc", "")[:10]
     return ("> [!NOTE]\n> **Status.** The untouched model is scored on " + scope(summary) + (", thinking and direct" if both_modes else "")
-            + (f", on one {gpus[0]['name']}" if gpus else "") + (f" ({started})" if started else "")
+            + (f", on {({1: 'one', 2: 'two', 4: 'four', 8: 'eight'}).get(n, n)} {gpus[0]['name']}" if gpus else "") + (f" ({started})" if started else "")
             + ". Qwen4 has not been trained yet.")
 
 
