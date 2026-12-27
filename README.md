@@ -8,11 +8,19 @@
 [![license](https://img.shields.io/badge/license-Apache--2.0-0969da)](LICENSE)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-model%20%26%20evals-ffcc4d)](https://huggingface.co/collections/fuchang33/qwen4-reasoning-lab-6b2ce522b6c4721f06d46955)
 
-**[Results](#results)** &nbsp;·&nbsp; **[Before training](#before-training)** &nbsp;·&nbsp; **[Method](#method)** &nbsp;·&nbsp; **[Reproduce](#reproduce)** &nbsp;·&nbsp; **[Plan & budget](#plan--budget)** &nbsp;·&nbsp; **[Limitations](#limitations)**
+**[Quickstart](#quickstart)** &nbsp;·&nbsp; **[Artifacts](#artifacts-and-status)** &nbsp;·&nbsp; **[Design](#experimental-design)** &nbsp;·&nbsp; **[Audits](#pre-training-audits)** &nbsp;·&nbsp; **[Evaluation](#evaluation)** &nbsp;·&nbsp; **[Recipe](#training-recipe)** &nbsp;·&nbsp; **[Budget](#plan--budget)** &nbsp;·&nbsp; **[Limitations](#limitations--known-issues)**
 
 English · [简体中文](README.zh-CN.md)
 
 </div>
+
+<!-- status:start -->
+> **Research preview (`v0.1`): honest disclosure.** **No fine-tuned weights exist yet.** What is published today is the untouched
+> [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) on 200 of 3,642 test problems, in both modes, on one A100-80GB (2026-12-24), a grader audit
+> (`44,986 / 44,986`) and a training-data audit (`206` of `23,468` rows removed). On those 200 problems, thinking is **not clearly
+> better** than answering directly (`+2.0` points, p = 0.454). See [Evaluation](#evaluation) and
+> [Limitations](#limitations--known-issues).
+<!-- status:end -->
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) can think before it answers, or answer directly.
 
@@ -26,55 +34,80 @@ Fine-tuning results are easy to get wrong: test questions leak into training dat
 |:-:|:-:|:-:|:-:|
 | <sub>test problems across four official benchmarks</sub> | <sub>answers with known correct verdicts, all graded correctly</sub> | <sub>training rows removed for overlapping with test sets</sub> | <sub>smallest gain the four test sets together can detect</sub>[^flips] |
 
-> [!NOTE]
-> **Baseline status (2026-12-24)**
->
-> - **Done:** The untouched base model, run on 1× NVIDIA A100-SXM4-80GB in both thinking and direct-answer modes on the first 50 problems of each benchmark (200 problems in total). Every answer and score is [published](#results).
-> - **Not done:** All 3,642 problems. This full baseline is required before requesting compute, and it [runs with one command](#reproduce).
+## Quickstart
 
-## Results
+**Check the published numbers yourself**, on a CPU, in a few minutes. This downloads the official test sets, then regrades every
+published answer and recomputes every number:
 
-Every answer can also be browsed problem by problem on Hugging Face: [qwen4-reasoning-lab-evals](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals).
+```bash
+git clone <this repository> && cd qwen4-reasoning-lab
+pip install -e ".[test]"
+python scripts/fetch_eval_sets.py
+python scripts/verify_run.py results/gpu-a100-limit50 --data-dir data/processed --allow-partial
+```
 
-### Baseline on the first 50 problems of each benchmark
+**On CPU:** run the tests, download the evaluation sets, and audit the grader. Each takes a few minutes.
 
-| Benchmark | Problems | Thinking | 95% CI | Tokens | Direct | 95% CI | Tokens |
-|:--|--:|--:|:-:|--:|--:|:-:|--:|
-| GSM8K | 50 | **96.0%** | 86.5 - 98.9 | 290 | **100.0%** | 92.9 - 100.0 | 238 |
-| MATH-500 | 50 | **98.0%** | 89.5 - 99.6 | 951 | **96.0%** | 86.5 - 98.9 | 578 |
-| ARC-Challenge | 50 | **100.0%** | 92.9 - 100.0 | 233 | **100.0%** | 92.9 - 100.0 | 148 |
-| LogiQA | 50 | **86.0%** | 73.8 - 93.0 | 1,114 | **76.0%** | 62.6 - 85.7 | 989 |
+```bash
+pip install -e ".[test]" && pytest
+```
+
+```bash
+python scripts/fetch_eval_sets.py && python scripts/audit_verifier.py
+```
+
+**One-click baseline on Lium.** Create an API key at [lium.io/api-keys](https://lium.io/api-keys), store it as the repository secret `LIUM_API_KEY`, then click **Actions → GPU baseline on Lium → Run workflow**. It rents one H100, spends at most \$10, commits the results, and always deletes the machine.
+
+**Baseline on any GPU with 80 GB of memory:**
+
+```bash
+bash scripts/gpu_baseline.sh
+```
+
+**Baseline on Modal** (keeps running after the machine that started it disconnects; use `status` and `fetch` to retrieve results):
+
+```bash
+pip install modal==1.7.1 && modal deploy scripts/modal_baseline.py && python scripts/modal_baseline.py start
+```
+
+**Baseline through a hosted API:** [docs/baseline_api.md](docs/baseline_api.md)
+
+### Artifacts and status
+
+| Artifact | Type | Status |
+|:--|:--|:--|
+| [Grader audit](results/verifier-audit/RESULTS.md) | 44,986 answers with a known verdict | Released |
+| [Training-data audit](results/data-audit/summary.json) | 23,468 rows checked against the test sets | Released |
+| [A100 run, thinking](results/gpu-a100-limit50/RESULTS.md) and [direct](results/gpu-a100-limit50-nothink/RESULTS.md) | every answer with its score | Released |
+| [Evaluation dataset](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals) | the same answers, browsable on Hugging Face | Released |
+| [GRPO loop check](results/cpu-grpo/README.md) | Qwen3-0.6B on two-digit additions | Released |
+| Baseline on all 3,642 problems | `results/baseline-gpu/` | See the status at the top |
+| SFT adapter | LoRA for Qwen4-35B-A3B, on [Hugging Face](https://huggingface.co/fuchang33/qwen4-reasoning-lab) | Planned (Gate 2) |
+| Async GRPO adapter | LoRA for Qwen4-35B-A3B, on [Hugging Face](https://huggingface.co/fuchang33/qwen4-reasoning-lab) | Planned (Gate 3) |
+
+## Experimental design
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/ci-en-dark.svg">
-  <img src="assets/figures/ci-en-light.svg" width="100%" alt="Accuracy on the first 50 problems of each benchmark, thinking and direct answers, with 95% confidence intervals. Intervals overlap on most benchmarks; on LogiQA thinking is higher, but the two intervals still overlap.">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/method-dark.svg">
+  <img src="assets/figures/method-light.svg" width="100%" alt="Four steps. 1, cleaning: remove official training problems that duplicate test problems; 9,000 for training, 1,000 for validation. 2, sampling: the base model answers each problem 4 times, and a program checks every answer. 3, two adapters: SFT learns from correct answers; async GRPO gives 1 point for a correct answer and 0 for a wrong one, with 8 answers per problem. 4, comparison: pick checkpoints on validation, then compare each of the 3,642 test problems against the base model.">
 </picture>
 </p>
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="results/gpu-a100-limit50/accuracy_by_tokens-dark.svg">
-  <img src="results/gpu-a100-limit50/accuracy_by_tokens-light.svg" width="100%" alt="Share of problems answered correctly within a given token budget, shown separately for each benchmark and mode">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/decision-en-dark.svg">
+  <img src="assets/figures/decision-en-light.svg" width="100%" alt="Decision rule. If thinking beats direct answers by at least 3 points at baseline, train direct answers to catch up. If the gap is smaller and thinking still has room to improve, train thinking mode. If accuracy has no room left, change the target to length: the same accuracy with fewer tokens.">
 </picture>
 </p>
 
-**Gain from thinking:** +2.0 percentage points across 200 problems (95% CI −2.0 to +6.0; exact McNemar test p = 0.454).
+* **The baseline decides what to train.** If thinking is at least 3 points ahead, train direct answers to catch up. If the gap is smaller and thinking still has room to improve, train thinking mode. If accuracy has no room left, the target becomes length: the same accuracy with fewer tokens. [Research plan](docs/research_plan.md)
+* **SFT** uses only the model's own answers, and only those the grader marks correct. When training direct answers, the thinking is removed and only the final answer is kept.
+* **GRPO** uses only problems the model sometimes gets right and sometimes gets wrong. If all 8 answers score the same, there is nothing to learn.
+* **No LLM judge.** Answers are compared as numbers, math expressions ([math-verify](https://github.com/huggingface/Math-Verify)), or option letters. Only the last `\boxed{}` after the thinking ends counts.
+* **Accuracy is always reported together with answer length,** because writing longer is the easiest way to inflate a score.
 
-Base model, one answer per problem, up to 16,384 output tokens, run on 2026-12-24.
-
-- **Thinking mode:** reasoning effort `high`, temperature 1.0, top-p 0.95, top-k 20.
-- **Direct answer:** effort `off`, temperature 0.7, top-p 0.8, top-k 20.
-
-**Hardware and environment:** 1× NVIDIA A100-SXM4-80GB (driver 610.43.02); weights `Qwen/Qwen4-35B-A3B-FP8`; vLLM 0.1.dev26393+gf247de72b, reasoning parser `qwen4`, KV cache at the vLLM default (model dtype). Evaluation took 4 minutes at 449 output tokens/s. Platform: Thunder Compute (A100XL).
-
-> **This is a partial run:** only 200 of 3,642 problems. Across the four sets, thinking does not yet clearly beat direct answers; only LogiQA leans toward thinking. The training mode will be chosen according to the [research plan](docs/research_plan.md) once all problems are finished.
-
-Per-answer results and scores: [`results/gpu-a100-limit50/`](results/gpu-a100-limit50/) · full table: [`RESULTS.md`](results/gpu-a100-limit50/RESULTS.md) · direct answers: [`results/gpu-a100-limit50-nothink/`](results/gpu-a100-limit50-nothink/)
-
-This pipeline first ran on a real model using the 2-bit compressed version on CPU: [`results/cpu-smoke/`](results/cpu-smoke/)
-
-## Before training
+## Pre-training audits
 
 ### Grader
 
@@ -116,16 +149,70 @@ From what remains, 9,000 training problems and 1,000 validation problems are sam
 
 A single benchmark cannot detect a gain of one or two points. So the main result is one pre-specified test over the four sets combined. Per-set results are reported too, with multiple-comparison correction for looking at four results. [Statistics](docs/statistics.md)
 
-### Training code and hardware
+### Training code
 
-#### GPU
-
-Because GPU resources are limited, we first ran real TRL training steps on an H100 with a randomly initialized Qwen4-0.8B to shake out problems. We found several issues that would waste a rented GPU, for example:
+Real TRL training steps on a small, randomly initialized Qwen4, on a CPU, found problems that would have wasted a rented GPU
+([details](docs/gate0_smoke_test.md)). All are fixed and checked again at every start:
 
 - With Qwen's own tokenizer, a response cut off mid-thinking that had already guessed an answer **could still get full marks**.
 - The training data contained two `<think>` tags.
 
-Output speed and cost on other GPUs:
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/grpo-cpu-dark.svg">
+  <img src="assets/figures/grpo-cpu-light.svg" width="100%" alt="Accuracy and mean answer length after each of 8 training updates, one small panel per random seed. Accuracy rose in every run: from 24–28% before training to 86–97% after 8 updates, and answers shrank from 47 tokens to 34–42.">
+</picture>
+</p>
+
+The full GRPO training loop has run on GitHub's free machines: TRL's async trainer, this repository's reward function, and a new adapter sent to the inference server after every update. The task is adding two numbers within 48 tokens. Across three runs, Qwen3-0.6B's accuracy **rose from 24–28% before training to 86–97% after 8 updates**. This shows the training code works; it does not show Qwen4's results.
+
+[All runs](results/cpu-grpo/README.md), including the earliest ones. Those stalled once the model had learned and there was nothing left to learn; training now ends automatically in that case.
+
+## Evaluation
+
+Every answer can also be browsed problem by problem on Hugging Face: [qwen4-reasoning-lab-evals](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals).
+
+<!-- results:start -->
+### Baseline on the first 50 problems of each benchmark
+
+| Benchmark | Problems | Thinking | 95% CI | Tokens | Direct | 95% CI | Tokens |
+|:--|--:|--:|:-:|--:|--:|:-:|--:|
+| GSM8K | 50 | **96.0%** | 86.5 - 98.9 | 290 | **100.0%** | 92.9 - 100.0 | 238 |
+| MATH-500 | 50 | **98.0%** | 89.5 - 99.6 | 951 | **96.0%** | 86.5 - 98.9 | 578 |
+| ARC-Challenge | 50 | **100.0%** | 92.9 - 100.0 | 233 | **100.0%** | 92.9 - 100.0 | 148 |
+| LogiQA | 50 | **86.0%** | 73.8 - 93.0 | 1,114 | **76.0%** | 62.6 - 85.7 | 989 |
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/ci-en-dark.svg">
+  <img src="assets/figures/ci-en-light.svg" width="100%" alt="Accuracy on the first 50 problems of each benchmark, thinking and direct answers, with 95% confidence intervals. Intervals overlap on most benchmarks; on LogiQA thinking is higher, but the two intervals still overlap.">
+</picture>
+</p>
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/gpu-a100-limit50/accuracy_by_tokens-dark.svg">
+  <img src="results/gpu-a100-limit50/accuracy_by_tokens-light.svg" width="100%" alt="Share of problems answered correctly within a given token budget, shown separately for each benchmark and mode">
+</picture>
+</p>
+
+**Gain from thinking:** +2.0 percentage points across 200 problems (95% CI −2.0 to +6.0; exact McNemar test p = 0.454).
+
+Base model, one answer per problem, up to 16,384 output tokens, run on 2026-12-24.
+
+- **Thinking mode:** reasoning effort `high`, temperature 1.0, top-p 0.95, top-k 20.
+- **Direct answer:** effort `off`, temperature 0.7, top-p 0.8, top-k 20.
+
+**Hardware and environment:** 1× NVIDIA A100-SXM4-80GB (driver 610.43.02); weights `Qwen/Qwen4-35B-A3B-FP8`; vLLM 0.1.dev26393+gf247de72b, reasoning parser `qwen4`, KV cache at the vLLM default (model dtype). Evaluation took 4 minutes at 449 output tokens/s. Platform: Thunder Compute (A100XL).
+
+> **This is a partial run:** only 200 of 3,642 problems. Across the four sets, thinking does not yet clearly beat direct answers; only LogiQA leans toward thinking. The training mode will be chosen according to the [research plan](docs/research_plan.md) once all problems are finished.
+
+Per-answer results and scores: [`results/gpu-a100-limit50/`](results/gpu-a100-limit50/) · full table: [`RESULTS.md`](results/gpu-a100-limit50/RESULTS.md) · direct answers: [`results/gpu-a100-limit50-nothink/`](results/gpu-a100-limit50-nothink/)
+
+This pipeline first ran on a real model using the 2-bit compressed version on CPU: [`results/cpu-smoke/`](results/cpu-smoke/)
+<!-- results:end -->
+
+### Output speed and cost by GPU
 
 <p>
 <picture>
@@ -150,68 +237,23 @@ Output speed and cost on other GPUs:
 > Cost uses GPU list prices, without discounts or spot pricing. Speed ratios are relative to A100-SXM4-80GB at 1,060 tokens/s = 1.0×.
 <!-- gpu:end -->
 
-#### CPU (if you don't have a GPU)
+> **Read this table with care.** The model, the settings and the raw logs of this comparison are not in the repository yet, so it cannot
+> be recomputed like the results above. Cards with less than 60 GB cannot hold the FP8 checkpoint of Qwen4-35B-A3B (60.2 GB), so the
+> table does not show that model on every card.
 
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/grpo-cpu-dark.svg">
-  <img src="assets/figures/grpo-cpu-light.svg" width="100%" alt="Accuracy and mean answer length after each of 8 training updates, one small panel per random seed. Accuracy rose in every run: from 24–28% before training to 86–97% after 8 updates, and answers shrank from 47 tokens to 34–42.">
-</picture>
-</p>
+## Training recipe
 
-The full GRPO training loop has run on GitHub's free machines: TRL's async trainer, this repository's reward function, and a new adapter sent to the inference server after every update. The task is adding two numbers within 48 tokens. Across three runs, Qwen3-0.6B's accuracy **rose from 24–28% before training to 86–97% after 8 updates**. This shows the training code works; it does not show Qwen4's results.
+Planned settings, from [`configs/sft.yaml`](configs/sft.yaml) and [`configs/grpo.yaml`](configs/grpo.yaml). Neither run has started.
 
-[All runs](results/cpu-grpo/README.md), including the earliest ones. Those stalled once the model had learned and there was nothing left to learn; training now ends automatically in that case.
-
-## Method
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/method-dark.svg">
-  <img src="assets/figures/method-light.svg" width="100%" alt="Four steps. 1, cleaning: remove official training problems that duplicate test problems; 9,000 for training, 1,000 for validation. 2, sampling: the base model answers each problem 4 times, and a program checks every answer. 3, two adapters: SFT learns from correct answers; async GRPO gives 1 point for a correct answer and 0 for a wrong one, with 8 answers per problem. 4, comparison: pick checkpoints on validation, then compare each of the 3,642 test problems against the base model.">
-</picture>
-</p>
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/decision-en-dark.svg">
-  <img src="assets/figures/decision-en-light.svg" width="100%" alt="Decision rule. If thinking beats direct answers by at least 3 points at baseline, train direct answers to catch up. If the gap is smaller and thinking still has room to improve, train thinking mode. If accuracy has no room left, change the target to length: the same accuracy with fewer tokens.">
-</picture>
-</p>
-
-* **The baseline decides what to train.** If thinking is at least 3 points ahead, train direct answers to catch up. If the gap is smaller and thinking still has room to improve, train thinking mode. If accuracy has no room left, the target becomes length: the same accuracy with fewer tokens. [Research plan](docs/research_plan.md)
-* **SFT** uses only the model's own answers, and only those the grader marks correct. When training direct answers, the thinking is removed and only the final answer is kept.
-* **GRPO** uses only problems the model sometimes gets right and sometimes gets wrong. If all 8 answers score the same, there is nothing to learn.
-* **No LLM judge.** Answers are compared as numbers, math expressions ([math-verify](https://github.com/huggingface/Math-Verify)), or option letters. Only the last `\boxed{}` after the thinking ends counts.
-* **Accuracy is always reported together with answer length,** because writing longer is the easiest way to inflate a score.
-
-## Reproduce
-
-**On CPU:** run the tests, download the evaluation sets, and audit the grader. Each takes a few minutes.
-
-```bash
-pip install -e ".[test]" && pytest
-```
-
-```bash
-python scripts/fetch_eval_sets.py && python scripts/audit_verifier.py
-```
-
-**One-click baseline on Lium.** Create an API key at [lium.io/api-keys](https://lium.io/api-keys), store it as the repository secret `LIUM_API_KEY`, then click **Actions → GPU baseline on Lium → Run workflow**. It rents one H100, spends at most \$10, commits the results, and always deletes the machine.
-
-**Baseline on any GPU with 80 GB of memory:**
-
-```bash
-bash scripts/gpu_baseline.sh
-```
-
-**Baseline on Modal** (keeps running after the machine that started it disconnects; use `status` and `fetch` to retrieve results):
-
-```bash
-pip install modal==1.7.1 && modal deploy scripts/modal_baseline.py && python scripts/modal_baseline.py start
-```
-
-**Baseline through a hosted API:** [docs/baseline_api.md](docs/baseline_api.md)
+| | SFT | Async GRPO |
+|:--|:--|:--|
+| Learns from | the model's own answers that the grader accepted | reward 1.0 for a right answer, plus 0.1 for the format |
+| Problems | those the trained mode does not always solve | those it solves only sometimes, 8 answers each |
+| LoRA | rank 16, alpha 32, dropout 0.05 | rank 16, alpha 32, no dropout |
+| Adapted layers | attention, linear attention, shared expert | the same |
+| Learning rate | 5e-5, cosine | 1e-5 |
+| Length | 1 epoch, up to 8,192 tokens per row | up to 300 updates, up to 4,096 tokens per answer |
+| Hardware | 1x H200 | 2x H200: one generates, one trains |
 
 <details>
 <summary><b>Training (two H200s)</b></summary>
@@ -233,9 +275,9 @@ Start with the [two-GPU check](docs/gate0_smoke_test.md).
 
 ## Plan & budget
 
-After the baseline, roughly **97 H200 GPU hours** are needed (about \$362 to \$559 at Lium prices). If any stage fails its check, stop spending.
+After the baseline, roughly **97 H200 GPU-hours** are needed (about \$362 to \$559 at Lium prices). If any stage fails its check, stop spending.
 
-**Prerequisite for requesting compute:** the stage 1 baseline must pass in full. That means all 3,642 problems evaluated in both modes, with every number recomputed from the raw answers. Only the first 200 problems are done so far (see [Results](#results)), so this prerequisite is not yet met and compute will not be requested. Once all problems are finished, request compute for the stages below.
+**Prerequisite for requesting compute:** the stage 1 baseline must pass in full. That means all 3,642 problems evaluated in both modes, with every number recomputed from the raw answers. The status at the top says how far it is. Compute for the stages below is requested only after that.
 
 <p>
 <picture>
@@ -254,14 +296,32 @@ After the baseline, roughly **97 H200 GPU hours** are needed (about \$362 to \$5
 
 [How the hours were calculated](docs/compute_budget.md)
 
-## Limitations
+## Limitations & known issues
 
-* Qwen4 has not been trained yet, so nothing here shows that training helps. The CPU run used a 2-bit compressed version, which may behave differently from the released weights.
-* With thinking enabled, the model may be too strong for these test sets: it scores [95.3% on AIME 2025](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF). In that case the training target changes to shorter answers.
-* LoRA adapts only the attention layers and shared experts. The 256 routed experts and the n-gram tables are unchanged.
-* Rule-based grading cannot judge proofs or free-form text, and the benchmarks' reference answers are sometimes wrong.
+1. **No trained model yet.** Nothing here shows that training helps. Until the adapters are released, use the base model.
+2. **Small samples decide little.** With 50 problems per benchmark, even a perfect score is compatible with a true accuracy of 93%.
+   The status at the top says how many problems are scored.
+3. **The model may be too strong for these test sets.** With thinking it scores
+   [95.3% on AIME 2025](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF). Training then aims for shorter answers.
+4. **Most weights stay frozen.** LoRA does not touch the 256 routed experts or the n-gram tables.
+5. **Rule-based grading has limits.** It cannot judge proofs or free text, and the reference answers are sometimes wrong.
+6. **CPU runs check the pipeline only.** They used a 2-bit build of Qwen4 or a different, small model.
+7. **Not benchmarked:** code, tool use, long context, and languages other than English.
 
-## More
+## Acknowledgements
+
+The A100 run was made on [Thunder Compute](https://www.thundercompute.com). This project has no sponsor. If [Lium](https://lium.io)
+provides compute, it will be acknowledged here, in every model card and in the reports.
+
+Built with TRL, PEFT, Transformers, vLLM and math-verify. The structure of this page follows
+[Tamaki-3B-Preview](https://huggingface.co/shima-ai/Tamaki-3B-Preview).
+
+## Links
+
+- **Base model:** [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B), and [`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8), which the A100 run served
+- **Model page:** [`fuchang33/qwen4-reasoning-lab`](https://huggingface.co/fuchang33/qwen4-reasoning-lab)
+- **Evaluation dataset:** [`fuchang33/qwen4-reasoning-lab-evals`](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals)
+- **Documents:** [research plan](docs/research_plan.md), [statistics](docs/statistics.md), [budget](docs/compute_budget.md)
 
 <details>
 <summary><b>Repository layout</b></summary>
@@ -287,10 +347,6 @@ After the baseline, roughly **97 H200 GPU hours** are needed (about \$362 to \$5
 * Reporting practices we follow: [simpleRL-reason](https://github.com/hkust-nlp/simpleRL-reason) (baseline first), [open-r1](https://github.com/huggingface/open-r1) (reproduce evaluation before training), [DeepScaleR](https://github.com/agentica-project/rllm) (public evaluation logs)
 </details>
 
----
-
-Built with TRL, PEFT, Transformers, vLLM, and math-verify. This project has no corporate sponsor. If [Lium](https://lium.io) provides compute, it will be acknowledged here, in every model card, and in the reports.
-
-Code is licensed under [Apache-2.0](LICENSE), the same as the model. Datasets keep [their own licenses](data/README.md). To cite this repository, see [CITATION.cff](CITATION.cff).
+Code: [Apache-2.0](LICENSE), the same as the model. Datasets keep [their own licenses](data/README.md). To cite this repository, see [CITATION.cff](CITATION.cff).
 
 [^flips]: 80% statistical power, when 8% of problems flip between correct and incorrect across the two models.

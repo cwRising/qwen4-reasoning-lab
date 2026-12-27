@@ -8,11 +8,18 @@
 [![license](https://img.shields.io/badge/license-Apache--2.0-0969da)](LICENSE)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-model%20%26%20evals-ffcc4d)](https://huggingface.co/collections/fuchang33/qwen4-reasoning-lab-6b2ce522b6c4721f06d46955)
 
-**[结果](#结果)** &nbsp;·&nbsp; **[训练前的检查](#训练前的检查)** &nbsp;·&nbsp; **[方法](#方法)** &nbsp;·&nbsp; **[复现](#复现)** &nbsp;·&nbsp; **[计划与预算](#计划与预算)** &nbsp;·&nbsp; **[局限](#局限)**
+**[快速开始](#快速开始)** &nbsp;·&nbsp; **[产物与状态](#产物与状态)** &nbsp;·&nbsp; **[实验设计](#实验设计)** &nbsp;·&nbsp; **[训练前审计](#训练前审计)** &nbsp;·&nbsp; **[评测](#评测)** &nbsp;·&nbsp; **[训练配方](#训练配方)** &nbsp;·&nbsp; **[计划与预算](#计划与预算)** &nbsp;·&nbsp; **[局限](#局限与已知问题)**
 
 [English](README.md) · 简体中文
 
 </div>
+
+<!-- status:start -->
+> **研究预览版（`v0.1`）：如实说明。** **目前还没有任何训练后的权重。** 已公开的内容有：未经训练的
+> [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B) 在一块 A100-80GB 上用两种模式完成的 3,642 题中的 200 题（2026-12-24）、判分程序审计（`44,986 / 44,986`）、
+> 训练数据审计（`23,468` 条中删除 `206` 条）。在这 200 题上，思考**并不明显优于**直接回答（`+2.0` 个百分点，p = 0.454）。
+> 详见[评测](#评测)和[局限](#局限与已知问题)。
+<!-- status:end -->
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) 可以先思考再回答，也可以直接回答。
 
@@ -26,55 +33,79 @@
 |:-:|:-:|:-:|:-:|
 | <sub>四套官方测试集的题目</sub> | <sub>已知正确判定的答案，全部判对</sub> | <sub>与测试集重复、已删除的训练数据</sub> | <sub>四套测试集合起来能检测到的最小提升</sub>[^flips] |
 
-> [!NOTE]
-> **基线状态（2026-12-24）**
->
-> - **已完成：** 未经训练的原版模型在 1 块 NVIDIA A100-SXM4-80GB 上，用思考和直接回答两种模式，评测了每套测试集的前 50 题（共 200 题）。每个回答和得分都已[公开](#结果)。
-> - **未完成：** 全部 3,642 题。这是申请算力前需要的完整基线，[一键即可运行](#复现)。
+## 快速开始
 
-## 结果
+**自己核对已公开的数字**：在 CPU 上几分钟即可完成。下面的命令会下载官方测试集，给每个公开的回答重新判分，并重算每个数字：
 
-所有回答也可以在 Hugging Face 上逐题浏览：[qwen4-reasoning-lab-evals](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals)。
+```bash
+git clone <本仓库地址> && cd qwen4-reasoning-lab
+pip install -e ".[test]"
+python scripts/fetch_eval_sets.py
+python scripts/verify_run.py results/gpu-a100-limit50 --data-dir data/processed --allow-partial
+```
 
-### 每套测试集前 50 题的基线
+**在 CPU 上**：测试、下载测试集、审计判分程序，每项几分钟。
 
-| 测试集 | 题数 | 思考 | 95% 置信区间 | Token | 直接回答 | 95% 置信区间 | Token |
-|:--|--:|--:|:-:|--:|--:|:-:|--:|
-| GSM8K | 50 | **96.0%** | 86.5 - 98.9 | 290 | **100.0%** | 92.9 - 100.0 | 238 |
-| MATH-500 | 50 | **98.0%** | 89.5 - 99.6 | 951 | **96.0%** | 86.5 - 98.9 | 578 |
-| ARC-Challenge | 50 | **100.0%** | 92.9 - 100.0 | 233 | **100.0%** | 92.9 - 100.0 | 148 |
-| LogiQA | 50 | **86.0%** | 73.8 - 93.0 | 1,114 | **76.0%** | 62.6 - 85.7 | 989 |
+```bash
+pip install -e ".[test]" && pytest
+```
+
+```bash
+python scripts/fetch_eval_sets.py && python scripts/audit_verifier.py
+```
+
+**在 Lium 上一键运行基线。** 在 [lium.io/api-keys](https://lium.io/api-keys) 创建 API key，存为仓库 secret `LIUM_API_KEY`，然后点 **Actions → GPU baseline on Lium → Run workflow**。它会租一块 H100，最多花 \$10，提交结果，并且一定会删除机器。
+
+**在任意 80 GB 显存的 GPU 上运行基线：**
+
+```bash
+bash scripts/gpu_baseline.sh
+```
+
+**在 Modal 上运行基线**（启动它的机器断开后仍会继续运行；用 `status` 和 `fetch` 取回结果）：
+
+```bash
+pip install modal==1.7.1 && modal deploy scripts/modal_baseline.py && python scripts/modal_baseline.py start
+```
+
+**通过托管 API 运行基线：** [docs/baseline_api.md](docs/baseline_api.md)
+
+### 产物与状态
+
+| 产物 | 内容 | 状态 |
+|:--|:--|:--|
+| [判分程序审计](results/verifier-audit/RESULTS.md) | 44,986 个已知对错的答案 | 已公开 |
+| [训练数据审计](results/data-audit/summary.json) | 23,468 条训练数据与测试集逐条比对 | 已公开 |
+| A100 运行：[思考](results/gpu-a100-limit50/RESULTS.md)、[直接回答](results/gpu-a100-limit50-nothink/RESULTS.md) | 每个回答及其得分 | 已公开 |
+| [评测数据集](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals) | 同样的回答，可在 Hugging Face 上浏览 | 已公开 |
+| [GRPO 循环检查](results/cpu-grpo/README.md) | Qwen3-0.6B 学两位数加法 | 已公开 |
+| 全部 3,642 题的基线 | `results/baseline-gpu/` | 见页首说明 |
+| SFT 适配器 | Qwen4-35B-A3B 的 LoRA，发布在 [Hugging Face](https://huggingface.co/fuchang33/qwen4-reasoning-lab) | 计划中（Gate 2） |
+| 异步 GRPO 适配器 | Qwen4-35B-A3B 的 LoRA，发布在 [Hugging Face](https://huggingface.co/fuchang33/qwen4-reasoning-lab) | 计划中（Gate 3） |
+
+## 实验设计
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/ci-dark.svg">
-  <img src="assets/figures/ci-light.svg" width="100%" alt="四套测试集前 50 题的准确率，思考与直接回答各一条线，线段为 95% 置信区间。四套测试集的置信区间大多重叠；LogiQA 上思考模式更高，但两个区间仍有重叠。">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/method-dark.svg">
+  <img src="assets/figures/method-light.svg" width="100%" alt="四个步骤。1，清理：官方训练集去掉与测试集重复的题，9,000 道用于训练，1,000 道用于验证。2，采样：原版模型把每道题答 4 次，由程序检查每个答案。3，两个适配器：SFT 学习答对的回答；异步 GRPO 答对得 1 分、答错得 0 分，每题 8 个回答。4，比较：在验证集上选出检查点，然后在 3,642 道测试题上逐题与原版模型比较。">
 </picture>
 </p>
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="results/gpu-a100-limit50/accuracy_by_tokens-dark.svg">
-  <img src="results/gpu-a100-limit50/accuracy_by_tokens-light.svg" width="100%" alt="在给定 token 预算内答对的题目比例，按测试集和模式分别显示">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/decision-dark.svg">
+  <img src="assets/figures/decision-light.svg" width="100%" alt="决策规则。基线中思考比直接回答高至少 3 个百分点，就训练直接回答；差距更小且思考仍有提升空间，就训练思考模式；准确率已无提升空间，就把目标改为用更少 token 答对同样多的题。">
 </picture>
 </p>
 
-**思考带来的提升：** 200 道题合计 +2.0 个百分点（95% 置信区间 -2.0 到 +6.0，精确 McNemar 检验 p = 0.454）。
+* **基线决定训练什么。** 如果思考模式至少高 3 个百分点，就训练直接回答去追上它。如果差距更小、而思考模式本身还有提升空间，就训练思考模式。如果准确率已经没有提升空间，目标就换成长度：用更少的 token 答对同样多的题。[研究计划](docs/research_plan.md)
+* **SFT** 只用模型自己的回答，而且只用程序判为正确的那些。训练直接回答时，去掉思考过程，只保留之后的答案。
+* **GRPO** 只用模型有时答对、有时答错的题：8 个回答得分全都一样时，学不到东西。
+* **不用语言模型当裁判。** 答案按数字、数学表达式（[math-verify](https://github.com/huggingface/Math-Verify)）或选项字母比较。只有思考结束后的最后一个 `\boxed{}` 才算数。
+* **准确率总是和回答长度一起报告**，因为写得更长是最容易刷高分数的办法。
 
-原版模型，每题答一次，最多 16,384 个输出 token，2026-12-24 运行。
-
-- **思考模式：** reasoning effort `high`，temperature 1.0，top-p 0.95，top-k 20。
-- **直接回答：** effort `off`，temperature 0.7，top-p 0.8，top-k 20。
-
-**硬件与环境：** 1 块 NVIDIA A100-SXM4-80GB（驱动 610.43.02）；权重 `Qwen/Qwen4-35B-A3B-FP8`；vLLM 0.1.dev26393+gf247de72b，推理解析器 `qwen4`，KV 缓存为 vLLM 默认（模型精度）。评测用时 4 分钟，每秒输出 449 个 token；平台：Thunder Compute（A100XL）。
-
-> **这是部分运行：** 只有 3,642 题中的 200 题。四套合计，思考模式还看不出明显优于直接回答，只有 LogiQA 偏向思考。全部题目跑完后，才按[研究计划](docs/research_plan.md)决定训练哪种模式。
-
-每个回答及其得分：[`results/gpu-a100-limit50/`](results/gpu-a100-limit50/) · 完整表格：[`RESULTS.md`](results/gpu-a100-limit50/RESULTS.md) · 直接回答：[`results/gpu-a100-limit50-nothink/`](results/gpu-a100-limit50-nothink/)
-
-这套流程第一次在真实模型上运行，用的是 CPU 上的 2-bit 压缩版：[`results/cpu-smoke/`](results/cpu-smoke/)
-
-## 训练前的检查
+## 训练前审计
 
 ### 判分程序
 
@@ -116,16 +147,69 @@
 
 单独一套测试集测不出一两个百分点的提升。所以主要结果是训练前就定好的、对四套测试集合并做的一次检验；四套各自的结果也都会给出，并对"看了四次"做多重比较校正。[统计方法](docs/statistics.md)
 
-### 训练代码与硬件
+### 训练代码
 
-#### 使用 GPU
-
-由于 GPU 资源有限，我们先在 H100 上用一个随机初始化的 Qwen4-0.8B 跑真实的 TRL 训练步骤来排查问题，发现了几个会毁掉租来的 GPU 训练的问题，例如：
+在 CPU 上用一个随机初始化的小型 Qwen4 跑真实的 TRL 训练步骤，发现了几个会白白浪费租用 GPU 的问题（[详情](docs/gate0_smoke_test.md)）。全部已修复，每次启动训练时还会再检查一遍：
 
 - 用 Qwen 自己的分词器时，思考到一半被截断、里面已经猜出答案的回答**竟然能拿满分**。
 - 训练数据里出现了两个 `<think>`。
 
-其他显卡的输出速度和成本对比如下：
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/grpo-cpu-dark.svg">
+  <img src="assets/figures/grpo-cpu-light.svg" width="100%" alt="8 次训练更新中每一次的正确率和平均回答长度，每个随机种子一张小图。每次运行的正确率都上升了：训练前 24–28%，8 次更新后 86–97%，回答从 47 个 token 缩短到 34–42 个。">
+</picture>
+</p>
+
+完整的 GRPO 训练循环已经在 GitHub 的免费机器上真实跑过：TRL 的异步训练器、本仓库的奖励函数，每次更新后都把新的适配器发给推理服务器。任务是在 48 个 token 以内算两个数相加。三次运行中，Qwen3-0.6B 的正确率**从训练前的 24–28% 升到 8 次更新后的 86–97%**。这只证明训练代码能用，不代表 Qwen4 的效果。
+
+[所有运行](results/cpu-grpo/README.md)，包括最早几次：它们在模型学会、没有东西可学之后卡住了，现在遇到这种情况训练会自动结束。
+
+## 评测
+
+所有回答也可以在 Hugging Face 上逐题浏览：[qwen4-reasoning-lab-evals](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals)。
+
+<!-- results:start -->
+### 每套测试集前 50 题的基线
+
+| 测试集 | 题数 | 思考 | 95% 置信区间 | Token | 直接回答 | 95% 置信区间 | Token |
+|:--|--:|--:|:-:|--:|--:|:-:|--:|
+| GSM8K | 50 | **96.0%** | 86.5 - 98.9 | 290 | **100.0%** | 92.9 - 100.0 | 238 |
+| MATH-500 | 50 | **98.0%** | 89.5 - 99.6 | 951 | **96.0%** | 86.5 - 98.9 | 578 |
+| ARC-Challenge | 50 | **100.0%** | 92.9 - 100.0 | 233 | **100.0%** | 92.9 - 100.0 | 148 |
+| LogiQA | 50 | **86.0%** | 73.8 - 93.0 | 1,114 | **76.0%** | 62.6 - 85.7 | 989 |
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/ci-dark.svg">
+  <img src="assets/figures/ci-light.svg" width="100%" alt="四套测试集前 50 题的准确率，思考与直接回答各一条线，线段为 95% 置信区间。四套测试集的置信区间大多重叠；LogiQA 上思考模式更高，但两个区间仍有重叠。">
+</picture>
+</p>
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/gpu-a100-limit50/accuracy_by_tokens-dark.svg">
+  <img src="results/gpu-a100-limit50/accuracy_by_tokens-light.svg" width="100%" alt="在给定 token 预算内答对的题目比例，按测试集和模式分别显示">
+</picture>
+</p>
+
+**思考带来的提升：** 200 道题合计 +2.0 个百分点（95% 置信区间 -2.0 到 +6.0，精确 McNemar 检验 p = 0.454）。
+
+原版模型，每题答一次，最多 16,384 个输出 token，2026-12-24 运行。
+
+- **思考模式：** reasoning effort `high`，temperature 1.0，top-p 0.95，top-k 20。
+- **直接回答：** effort `off`，temperature 0.7，top-p 0.8，top-k 20。
+
+**硬件与环境：** 1 块 NVIDIA A100-SXM4-80GB（驱动 610.43.02）；权重 `Qwen/Qwen4-35B-A3B-FP8`；vLLM 0.1.dev26393+gf247de72b，推理解析器 `qwen4`，KV 缓存为 vLLM 默认（模型精度）。评测用时 4 分钟，每秒输出 449 个 token；平台：Thunder Compute（A100XL）。
+
+> **这是部分运行：** 只有 3,642 题中的 200 题。四套合计，思考模式还看不出明显优于直接回答，只有 LogiQA 偏向思考。全部题目跑完后，才按[研究计划](docs/research_plan.md)决定训练哪种模式。
+
+每个回答及其得分：[`results/gpu-a100-limit50/`](results/gpu-a100-limit50/) · 完整表格：[`RESULTS.md`](results/gpu-a100-limit50/RESULTS.md) · 直接回答：[`results/gpu-a100-limit50-nothink/`](results/gpu-a100-limit50-nothink/)
+
+这套流程第一次在真实模型上运行，用的是 CPU 上的 2-bit 压缩版：[`results/cpu-smoke/`](results/cpu-smoke/)
+<!-- results:end -->
+
+### 各显卡的输出速度和成本
 
 <p>
 <picture>
@@ -150,68 +234,21 @@
 > 成本按 GPU 标价折算，不含折扣或竞价实例价格。速度比以 A100-SXM4-80GB 的 1,060 token/s 为 1.0×。
 <!-- gpu:end -->
 
-#### 使用 CPU（如果你没有 GPU 的话）
+> **请谨慎看待这张表。** 这次对比用的模型、设置和原始日志还没有放进仓库，所以无法像上面的结果那样重新核对。显存小于 60 GB 的显卡装不下 Qwen4-35B-A3B 的 FP8 权重（60.2 GB），因此这张表并不是该模型在每块显卡上的速度。
 
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/grpo-cpu-dark.svg">
-  <img src="assets/figures/grpo-cpu-light.svg" width="100%" alt="8 次训练更新中每一次的正确率和平均回答长度，每个随机种子一张小图。每次运行的正确率都上升了：训练前 24–28%，8 次更新后 86–97%，回答从 47 个 token 缩短到 34–42 个。">
-</picture>
-</p>
+## 训练配方
 
-完整的 GRPO 训练循环已经在 GitHub 的免费机器上真实跑过：TRL 的异步训练器、本仓库的奖励函数，每次更新后都把新的适配器发给推理服务器。任务是在 48 个 token 以内算两个数相加。三次运行中，Qwen3-0.6B 的正确率**从训练前的 24–28% 升到 8 次更新后的 86–97%**。这只证明训练代码能用，不代表 Qwen4 的效果。
+计划使用的设置，来自 [`configs/sft.yaml`](configs/sft.yaml) 和 [`configs/grpo.yaml`](configs/grpo.yaml)。两项训练都还没有开始。
 
-[所有运行](results/cpu-grpo/README.md)，包括最早几次：它们在模型学会、没有东西可学之后卡住了，现在遇到这种情况训练会自动结束。
-
-## 方法
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/method-dark.svg">
-  <img src="assets/figures/method-light.svg" width="100%" alt="四个步骤。1，清理：官方训练集去掉与测试集重复的题，9,000 道用于训练，1,000 道用于验证。2，采样：原版模型把每道题答 4 次，由程序检查每个答案。3，两个适配器：SFT 学习答对的回答；异步 GRPO 答对得 1 分、答错得 0 分，每题 8 个回答。4，比较：在验证集上选出检查点，然后在 3,642 道测试题上逐题与原版模型比较。">
-</picture>
-</p>
-
-<p>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/figures/decision-dark.svg">
-  <img src="assets/figures/decision-light.svg" width="100%" alt="决策规则。基线中思考比直接回答高至少 3 个百分点，就训练直接回答；差距更小且思考仍有提升空间，就训练思考模式；准确率已无提升空间，就把目标改为用更少 token 答对同样多的题。">
-</picture>
-</p>
-
-* **基线决定训练什么。** 如果思考模式至少高 3 个百分点，就训练直接回答去追上它。如果差距更小、而思考模式本身还有提升空间，就训练思考模式。如果准确率已经没有提升空间，目标就换成长度：用更少的 token 答对同样多的题。[研究计划](docs/research_plan.md)
-* **SFT** 只用模型自己的回答，而且只用程序判为正确的那些。训练直接回答时，去掉思考过程，只保留之后的答案。
-* **GRPO** 只用模型有时答对、有时答错的题：8 个回答得分全都一样时，学不到东西。
-* **不用语言模型当裁判。** 答案按数字、数学表达式（[math-verify](https://github.com/huggingface/Math-Verify)）或选项字母比较。只有思考结束后的最后一个 `\boxed{}` 才算数。
-* **准确率总是和回答长度一起报告**，因为写得更长是最容易刷高分数的办法。
-
-## 复现
-
-**在 CPU 上**：测试、下载测试集、审计判分程序，每项几分钟。
-
-```bash
-pip install -e ".[test]" && pytest
-```
-
-```bash
-python scripts/fetch_eval_sets.py && python scripts/audit_verifier.py
-```
-
-**在 Lium 上一键运行基线。** 在 [lium.io/api-keys](https://lium.io/api-keys) 创建 API key，存为仓库 secret `LIUM_API_KEY`，然后点 **Actions → GPU baseline on Lium → Run workflow**。它会租一块 H100，最多花 \$10，提交结果，并且一定会删除机器。
-
-**在任意 80 GB 显存的 GPU 上运行基线：**
-
-```bash
-bash scripts/gpu_baseline.sh
-```
-
-**在 Modal 上运行基线**（启动它的机器断开后仍会继续运行；用 `status` 和 `fetch` 取回结果）：
-
-```bash
-pip install modal==1.7.1 && modal deploy scripts/modal_baseline.py && python scripts/modal_baseline.py start
-```
-
-**通过托管 API 运行基线：** [docs/baseline_api.md](docs/baseline_api.md)
+| | SFT | 异步 GRPO |
+|:--|:--|:--|
+| 学习信号 | 模型自己的、被判分程序判为正确的回答 | 答对得 1.0，格式正确另加 0.1 |
+| 题目 | 所训练模式不能每次都答对的题 | 有时答对、有时答错的题，每题 8 个回答 |
+| LoRA | rank 16，alpha 32，dropout 0.05 | rank 16，alpha 32，无 dropout |
+| 调整的层 | 注意力、线性注意力、共享专家 | 相同 |
+| 学习率 | 5e-5，余弦衰减 | 1e-5 |
+| 长度 | 1 个 epoch，每条最多 8,192 个 token | 最多 300 次更新，每个回答最多 4,096 个 token |
+| 硬件 | 1 块 H200 | 2 块 H200：一块生成，一块训练 |
 
 <details>
 <summary><b>训练（两块 H200）</b></summary>
@@ -235,7 +272,7 @@ python scripts/compare_results.py --base results/base --tuned results/grpo
 
 基线之后，约需 **97 个 H200 GPU 小时**（按 Lium 的价格约 \$362 到 \$559）。任何一个阶段没通过检查，就停止花费。
 
-**申请算力的前提：** 阶段 1 的基线必须完整通过，即 3,642 题两种模式全部评完，且每个数字都从原始回答重新计算。目前只完成了前 200 题（见[结果](#结果)），所以还不满足这个前提，暂不申请算力。全部题目跑完后，再按下表申请。
+**申请算力的前提：** 阶段 1 的基线必须完整通过，即 3,642 题两种模式全部评完，且每个数字都从原始回答重新计算。目前的进度见页首说明。满足这个前提之后，才按下表申请算力。
 
 <p>
 <picture>
@@ -254,14 +291,28 @@ python scripts/compare_results.py --base results/base --tuned results/grpo
 
 [时长是怎么算出来的](docs/compute_budget.md)
 
-## 局限
+## 局限与已知问题
 
-* Qwen4 还没有训练，所以这里没有任何结果能证明训练有用。CPU 上那次运行用的是 2-bit 压缩版，表现可能和正式发布的权重不同。
-* 开启思考时，这个模型对这些测试集来说可能太强了：它在 AIME 2025 上的得分是 [95.3%](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)。这种情况下，训练目标改为更短的回答。
-* LoRA 只调整注意力层和共享专家。256 个路由专家和 n-gram 表保持不变。
-* 基于规则的判分程序无法判断证明题或自由文本，数据集本身的标准答案有时也有错。
+1. **还没有训练后的模型。** 这里没有任何结果能证明训练有用。适配器发布之前，请使用原版模型。
+2. **样本少，结论就弱。** 每套只有 50 题时，即使全部答对，真实准确率也可能只有 93%。目前评测了多少题，见页首说明。
+3. **模型对这些测试集可能太强。** 开启思考时，它在 AIME 2025 上得分 [95.3%](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF)。这种情况下，训练目标改为更短的回答。
+4. **大部分权重保持不变。** LoRA 不调整 256 个路由专家和 n-gram 表。
+5. **规则判分有局限。** 它无法判断证明题或自由文本，数据集的标准答案有时也有错。
+6. **CPU 上的运行只检查流程。** 用的是 2-bit 压缩版 Qwen4，或另一个小模型。
+7. **尚未评测：** 代码、工具调用、长上下文，以及英语以外的语言。
 
-## 更多
+## 致谢
+
+A100 上的运行在 [Thunder Compute](https://www.thundercompute.com) 完成。本项目没有任何赞助。如果 [Lium](https://lium.io) 提供算力，会在这里、每个模型卡和报告中致谢。
+
+使用 TRL、PEFT、Transformers、vLLM 和 math-verify 构建。本页结构参考了 [Tamaki-3B-Preview](https://huggingface.co/shima-ai/Tamaki-3B-Preview)。
+
+## 链接
+
+- **基座模型：** [`Qwen/Qwen4-35B-A3B`](https://huggingface.co/Qwen/Qwen4-35B-A3B)，以及 A100 运行所用的 [`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8)
+- **模型页：** [`fuchang33/qwen4-reasoning-lab`](https://huggingface.co/fuchang33/qwen4-reasoning-lab)
+- **评测数据集：** [`fuchang33/qwen4-reasoning-lab-evals`](https://huggingface.co/datasets/fuchang33/qwen4-reasoning-lab-evals)
+- **文档（英文）：** [研究计划](docs/research_plan.md)、[统计方法](docs/statistics.md)、[预算](docs/compute_budget.md)
 
 <details>
 <summary><b>目录说明</b></summary>
@@ -286,10 +337,6 @@ python scripts/compare_results.py --base results/base --tuned results/grpo
 * 用 LoRA 做强化学习：[LoRA Without Regret](https://thinkingmachines.ai/blog/lora/)
 * 我们参照的报告方式：[simpleRL-reason](https://github.com/hkust-nlp/simpleRL-reason)（先给基线）、[open-r1](https://github.com/huggingface/open-r1)（训练前先复现评测）、[DeepScaleR](https://github.com/agentica-project/rllm)（公开评测日志）
 </details>
-
----
-
-使用 TRL、PEFT、Transformers、vLLM 和 math-verify 构建。本项目没有任何公司赞助。如果 [Lium](https://lium.io) 为它提供算力，会在这里、每个模型卡和报告中致谢。
 
 代码采用 [Apache-2.0](LICENSE) 许可，与模型相同。数据集保留[各自的许可](data/README.md)。引用本仓库：[CITATION.cff](CITATION.cff)。
 
